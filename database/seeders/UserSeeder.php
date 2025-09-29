@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\User;
-Use Illuminate\Support\Facades\Hash;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+
 class UserSeeder extends Seeder
 {
     /**
@@ -15,12 +15,12 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         User::create([
-            'name'        => 'Test User',
-            'email'       => 'muhammadshoaibk065@gmail.com',
-            'phone'       => '03326958702',
-            'password'    => Hash::make('password123'),
-            'verified_at' => now(), // ✅ use your column name
-            'remember_token' => Str::random(10),
+            'name' => 'Super Admin',
+            'email' => 'superadmin@gmail.com',
+            'mobile' => '12345678', // Changed from 'phone' to 'mobile'
+            'cnic' => '1234567890123', // Add CNIC field
+            'role' => 'super-admin', // Add role
+            'password' => Hash::make('password123'),
         ]);
     }
 }

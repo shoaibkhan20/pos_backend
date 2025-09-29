@@ -15,12 +15,13 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
-            $table->string('phone')->unique();
-            $table->timestamp('verified_at')->nullable();
+            $table->string('mobile')->unique();
+            $table->string('cnic')->unique();
+            $table->string('role')->default('user'); // e.g. admin, user, supplier
             $table->string('password');
-            $table->rememberToken();
             $table->timestamps();
         });
+
     }
 
     /**
