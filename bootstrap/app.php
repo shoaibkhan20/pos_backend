@@ -9,6 +9,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Illuminate\Database\QueryException;
+use App\Http\Middleware\AuthenticateAPI;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Your middleware 
         $middleware->alias([
-            'auth' => \App\Http\Middleware\AuthenticateAPI::class,
+            'auth' => AuthenticateAPI::class,
             // Keep other aliases...
         ]);
     })
@@ -53,16 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     if ($errorCode === '23000') { // Integrity constraint violation
                         $statusCode = 409; // Conflict
                         $message = 'Database constraint violation';
-                        
                         // Extract duplicate entry information
                         if (str_contains($e->getMessage(), 'Duplicate entry')) {
-                            if (str_contains($e->getMessage(), 'bank_details_account_no_unique')) {
-                                $message = 'Bank account number already exists';
-                                $errors = ['account_no' => ['This bank account number is already in use.']];
-                            } elseif (str_contains($e->getMessage(), 'bank_details_IBAN_unique')) {
-                                $message = 'IBAN already exists';
-                                $errors = ['IBAN' => ['This IBAN is already in use.']];
-                            }
                         }
                     } else {
                         $message = 'Database error occurred';
