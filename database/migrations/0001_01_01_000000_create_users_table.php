@@ -17,7 +17,6 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->string('mobile')->unique();
             $table->string('cnic')->unique();
-            $table->string('role')->default('user'); // e.g. admin, user, supplier
             $table->string('password');
             $table->timestamps();
         });

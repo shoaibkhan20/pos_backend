@@ -2,41 +2,78 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-
+use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-        /**
+    public function index()
+    {
+
+        // ✅ Eager load user's role and that role's permissions
+        $users = User::with('roles.permissions')->get();
+
+        // ✅ Format data for clean response
+        $data = $users->map(function ($user) {
+            $role = $user->roles->first(); // only one role per user
+
+            return [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'mobile' => $user->mobile,
+                'cnic' => $user->cnic,
+                'role' => $role ? $role->name : null,
+                'permissions' => $role ? $role->permissions->pluck('name') : [],
+                'created_at' => $user->created_at,
+            ];
+        });
+
+        // ✅ Return standard response
+        return response()->json([
+            'success' => true,
+            'message' => 'Users retrieved successfully',
+            'data' => $data,
+            'error' => null,
+        ], 200);
+    }
+
+    /**
      * Register a new user
      */
     public function register(Request $request)
     {
         $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|string|email|max:255|unique:users',
-            'mobile'   => 'required|string|max:20|unique:users',
-            'cnic'     => 'required|string|max:20|unique:users',
-            'role'     => 'required|string|in:admin,user,supplier', // adjust roles as needed
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'mobile' => 'required|string|max:20|unique:users',
+            'cnic' => 'required|string|max:20|unique:users',
+            'role' => 'required|string|exists:roles,name', // role must exist in roles table (optional)
             'password' => 'required|string|min:6|confirmed',
         ]);
 
-        User::create([
-            'name'     => $request->name,
-            'email'    => $request->email,
-            'mobile'   => $request->mobile,
-            'cnic'     => $request->cnic,
-            'role'     => $request->role,
+        // ✅ Create user
+        $user = User::create([
+            'name' => $request->name,
+            'email' => $request->email,
+            'mobile' => $request->mobile,
+            'cnic' => $request->cnic,
             'password' => Hash::make($request->password),
         ]);
+
+        // ✅ Assign role dynamically (if provided)
+        if ($request->filled('role')) {
+            $user->syncRoles([$request->role]);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'User registered successfully',
-            'data'    => null,
-            'error'   => null,
+            'data' => $user,
+            'error' => null,
         ], 201);
+
     }
 }

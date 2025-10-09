@@ -1,14 +1,14 @@
 <?php
+// bootstrap/app.php
 
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Illuminate\Database\QueryException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,73 +18,73 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Middleware configuration
+        // Your middleware 
+        $middleware->alias([
+            'auth' => \App\Http\Middleware\AuthenticateAPI::class,
+            // Keep other aliases...
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        // Global JSON exception handler
-        $exceptions->render(function (Throwable $e, Request $request) {
+        // Handle API exceptions with consistent JSON format
+        $exceptions->render(function (Throwable $e, $request) {
             if ($request->expectsJson() || $request->is('api/*')) {
-                return handleApiException($e);
+                $statusCode = 500;
+                $message = 'Internal server error';
+                $errors = [];
+
+                // Handle specific exceptions
+                if ($e instanceof ValidationException) {
+                    $statusCode = 422;
+                    $message = 'Validation failed';
+                    $errors = $e->errors();
+                } 
+                elseif ($e instanceof AuthenticationException) {
+                    $statusCode = 401;
+                    $message = 'Unauthenticated';
+                }
+                elseif ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
+                    $statusCode = 404;
+                    $message = 'Resource not found';
+                }
+                elseif ($e instanceof QueryException) {
+                    // Handle database exceptions
+                    $errorCode = $e->getCode();
+                    
+                    if ($errorCode === '23000') { // Integrity constraint violation
+                        $statusCode = 409; // Conflict
+                        $message = 'Database constraint violation';
+                        
+                        // Extract duplicate entry information
+                        if (str_contains($e->getMessage(), 'Duplicate entry')) {
+                            if (str_contains($e->getMessage(), 'bank_details_account_no_unique')) {
+                                $message = 'Bank account number already exists';
+                                $errors = ['account_no' => ['This bank account number is already in use.']];
+                            } elseif (str_contains($e->getMessage(), 'bank_details_IBAN_unique')) {
+                                $message = 'IBAN already exists';
+                                $errors = ['IBAN' => ['This IBAN is already in use.']];
+                            }
+                        }
+                    } else {
+                        $message = 'Database error occurred';
+                    }
+                }
+                elseif (method_exists($e, 'getStatusCode')) {
+                    $statusCode = $e->getStatusCode();
+                    $message = $e->getMessage() ?: 'Error occurred';
+                }
+                else {
+                    // Show detailed message only in debug mode
+                    $message = config('app.debug') ? $e->getMessage() : 'Internal server error';
+                }
+
+                // Return your consistent API response
+                return response()->json([
+                    'success' => false,
+                    'message' => $message,
+                    'data' => null,
+                    'errors' => $errors
+                ], $statusCode);
             }
-            
-            return null;
         });
     })->create();
-
-/**
- * Handle API exceptions and return clean JSON response
- */
-function handleApiException(Throwable $e)
-{
-    $statusCode = 500;
-    $message = 'Internal Server Error';
-    $errors = null;
-
-    // Determine status code and message based on exception type
-    if ($e instanceof ValidationException) {
-        $statusCode = 422;
-        $message = 'Validation failed';
-        $errors = $e->errors();
-    } elseif ($e instanceof AuthenticationException) {
-        $statusCode = 401;
-        $message = 'Unauthenticated';
-    } elseif ($e instanceof NotFoundHttpException) {
-        $statusCode = 404;
-        $message = 'Resource not found';
-    } elseif ($e instanceof MethodNotAllowedHttpException) {
-        $statusCode = 405;
-        $message = 'Method not allowed';
-    } elseif ($e instanceof QueryException) {
-        $statusCode = 500;
-        $message = 'Database error occurred';
-        
-        if (str_contains($e->getMessage(), 'Duplicate entry')) {
-            $statusCode = 409;
-            $message = 'Duplicate entry found';
-        }
-    } elseif ($e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
-        $statusCode = 404;
-        $message = 'Resource not found';
-    } elseif ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpException) {
-        $statusCode = $e->getStatusCode();
-        $message = $e->getMessage() ?: 'HTTP error';
-    }
-
-    // Clean response without debug information
-    $response = [
-        'success' => false,
-        'message' => $message,
-        'data' => null,
-        'error' => [
-            'code' => $statusCode,
-            'message' => $message,
-        ]
-    ];
-
-    // Add validation errors if available
-    if ($errors) {
-        $response['error']['details'] = $errors;
-    }
-
-    return response()->json($response, $statusCode);
-}
+?>
