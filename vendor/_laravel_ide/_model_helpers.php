@@ -322,8 +322,10 @@ namespace App\Models {
     /**
      * App\Models\User
      *
+     * @property string|null $pin_set_at
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
+     * @property string|null $pin
      * @property string $password
      * @property string $cnic
      * @property string $mobile
@@ -344,8 +346,10 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereMobile($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereCnic($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePassword($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePin($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereUpdatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePinSetAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User role()
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User withoutRole()
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User permission()

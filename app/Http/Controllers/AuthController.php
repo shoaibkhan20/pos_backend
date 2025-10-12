@@ -193,11 +193,6 @@ class AuthController extends Controller
             ], 401);
         }
 
-        // ✅ Delete the old token
-        $request->user()->currentAccessToken()->delete();
-
-        // ✅ Generate a new token
-        $token = $user->createToken('auth_token')->plainTextToken;
 
         // ✅ Fetch role and permissions
         $role = $user->roles()->first()?->name;
@@ -216,12 +211,11 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Login successful using PIN. Token refreshed.',
+            'message' => 'Login successful using PIN',
             'data' => [
                 'user' => $userData,
                 'role' => $role,
                 'permissions' => $permissions,
-                'token' => $token,
             ],
             'error' => null,
         ], 200);
