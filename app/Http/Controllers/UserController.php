@@ -76,4 +76,101 @@ class UserController extends Controller
         ], 201);
 
     }
+
+    /**
+     * ✅ Show single user details with role and permissions
+     */
+    public function show($id)
+    {
+        $user = User::with('roles.permissions')->find($id);
+
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not found',
+                'data' => null,
+                'error' => [],
+            ], 404);
+        }
+
+        $role = $user->roles->first();
+
+        $data = [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'mobile' => $user->mobile,
+            'cnic' => $user->cnic,
+            'role' => $role ? $role->name : null,
+            'permissions' => $role ? $role->permissions->pluck('name') : [],
+            'created_at' => $user->created_at,
+            'updated_at' => $user->updated_at,
+        ];
+
+        return response()->json([
+            'success' => true,
+            'message' => 'User fetched successfully',
+            'data' => $data,
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * ✅ Update an existing user
+     */
+    public function update(Request $request, $id)
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not found',
+                'data' => null,
+                'error' => [],
+            ], 404);
+        }
+        $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|required|string|email|max:255|unique:users,email,'.$user->id,
+            'mobile' => 'sometimes|required|string|max:20|unique:users,mobile,'.$user->id,
+            'cnic' => 'sometimes|required|string|max:20|unique:users,cnic,'.$user->id,
+            'password' => 'nullable|string|min:6|confirmed',
+            'role' => 'sometimes|required|string|exists:roles,name',
+        ]);
+        // ✅ Update fields
+        $user->update([
+            'name' => $request->name ?? $user->name,
+            'email' => $request->email ?? $user->email,
+            'mobile' => $request->mobile ?? $user->mobile,
+            'cnic' => $request->cnic ?? $user->cnic,
+            'password' => $request->password
+                ? Hash::make($request->password)
+                : $user->password,
+        ]);
+        // ✅ Update role (if provided)
+        if ($request->filled('role')) {
+            $user->syncRoles([$request->role]);
+        }
+        // ✅ Refresh user with updated role + permissions
+        $user->load('roles.permissions');
+        $role = $user->roles->first();
+        $data = [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'mobile' => $user->mobile,
+            'cnic' => $user->cnic,
+            'role' => $role ? $role->name : null,
+            'permissions' => $role ? $role->permissions->pluck('name') : [],
+            'updated_at' => $user->updated_at,
+        ];
+
+        return response()->json([
+            'success' => true,
+            'message' => 'User updated successfully',
+            'data' => $data,
+            'error' => null,
+        ], 200);
+    }
 }

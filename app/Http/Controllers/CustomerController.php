@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Customer;
+use App\Models\CustomerType;
+use Illuminate\Http\Request;
+
+class CustomerController extends Controller
+{
+    /**
+     * Display all customers with their type.
+     */
+    public function index()
+    {
+        $customers = Customer::with('type')->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customers fetched successfully',
+            'data'    => $customers,
+            'error'   => null,
+        ]);
+    }
+
+    /**
+     * Store a newly created customer.
+     * Accepts "type_name" instead of "customer_type_id"
+     */
+    public function store(Request $request)
+    {
+        $request->validate([
+            'type_name' => 'required|string|exists:customer_types,name',
+            'name'      => 'required|string|max:255',
+            'phone'     => 'required|string|max:20|unique:customers,phone',
+            'email'     => 'nullable|email|unique:customers,email',
+            'address'   => 'nullable|string',
+            'ntn'       => 'nullable|string|max:30',
+        ]);
+
+        // 🔹 Fetch customer_type_id by name
+        $type = CustomerType::where('name', $request->type_name)->first();
+
+        if (!$type) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid customer type',
+                'data'    => null,
+                'error'   => ['type_name' => ['Customer type not found.']],
+            ], 422);
+        }
+
+        // 🔹 Create customer using the resolved type ID
+        $customer = Customer::create([
+            'customer_type_id' => $type->id,
+            'name'             => $request->name,
+            'phone'            => $request->phone,
+            'email'            => $request->email,
+            'address'          => $request->address,
+            'ntn'              => $request->ntn,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer created successfully',
+            'data'    => $customer->load('type'),
+            'error'   => null,
+        ], 201);
+    }
+
+    /**
+     * Display a specific customer.
+     */
+    public function show($id)
+    {
+        $customer = Customer::with('type')->find($id);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Customer not found',
+                'data'    => null,
+                'error'   => [],
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer fetched successfully',
+            'data'    => $customer,
+            'error'   => null,
+        ]);
+    }
+
+    /**
+     * Update a customer.
+     * Accepts "type_name" instead of "customer_type_id"
+     */
+    public function update(Request $request, $id)
+    {
+        $customer = Customer::find($id);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Customer not found',
+                'data'    => null,
+                'error'   => [],
+            ], 404);
+        }
+
+        $request->validate([
+            'type_name' => 'sometimes|required|string|exists:customer_types,name',
+            'name'      => 'sometimes|required|string|max:255',
+            'phone'     => 'sometimes|required|string|max:20|unique:customers,phone,' . $customer->id,
+            'email'     => 'nullable|email|unique:customers,email,' . $customer->id,
+            'address'   => 'nullable|string',
+            'ntn'       => 'nullable|string|max:30',
+        ]);
+
+        // 🔹 If type_name provided, resolve its ID
+        if ($request->filled('type_name')) {
+            $type = CustomerType::where('name', $request->type_name)->first();
+            if (! $type) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Invalid customer type',
+                    'data'    => null,
+                    'error'   => ['type_name' => ['Customer type not found.']],
+                ], 422);
+            }
+            $customer->customer_type_id = $type->id;
+        }
+
+        // 🔹 Update remaining fields
+        $customer->update($request->only(['name', 'phone', 'email', 'address', 'ntn']));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer updated successfully',
+            'data'    => $customer->load('type'),
+            'error'   => null,
+        ]);
+    }
+
+    /**
+     * Remove a customer.
+     */
+    public function destroy($id)
+    {
+        $customer = Customer::find($id);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Customer not found',
+                'data'    => null,
+                'error'   => [],
+            ], 404);
+        }
+
+        $customer->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer deleted successfully',
+            'data'    => null,
+            'error'   => null,
+        ]);
+    }
+}

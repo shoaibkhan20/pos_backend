@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerTypeController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -12,9 +14,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/users', [UserController::class, 'register']);
     Route::get('/users', [UserController::class, 'index']);
+    Route::get('/users/{id}', [UserController::class, 'show']);
+    Route::patch('/users/{id}', [UserController::class, 'update']);
     Route::post('/pin/set', [AuthController::class, 'setPin']);
     Route::post('/pin/login', [AuthController::class, 'loginWithPin']);
     Route::post('/roles', [RolePermissionController::class, 'createRole']);
     Route::get('/roles', [RolePermissionController::class, 'getRolesWithPermissions']);
     Route::post('/permissions', [RolePermissionController::class, 'createAndAssignPermissions']);
+
+    Route::post('/customers/types', [CustomerTypeController::class, 'store']);
+    Route::get('/customers/types', [CustomerTypeController::class, 'index']);
+    Route::get('/customers/types/dropdown', [CustomerTypeController::class, 'dropdown']);
+
+    Route::post('/customers', [CustomerController::class, 'store']);
+    Route::get('/customers', [CustomerController::class, 'index']);
+    Route::get('/customers/{id}', [CustomerController::class, 'show']);
+    Route::patch('/customers/{id}', [CustomerController::class, 'update']);
 });
