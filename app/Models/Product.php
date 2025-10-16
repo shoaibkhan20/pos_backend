@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Class Product
+ * Represents the base product — all items have variants.
+ */
+class Product extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'name',
+        'sku_prefix',
+        'product_type_id',
+        'category_id',
+        'brand_id',
+        'unit_id',
+        'unit_value',
+        'description',
+        'tax_type_id',
+        'applicable_tax',
+        'article_number',
+        'book_number',
+        'warehouse_location',
+        'rack_number',
+        'base_price',
+        'is_variant_product',
+        'barcode',
+        'lot_number',
+    ];
+
+    protected $casts = [
+        'applicable_tax' => 'decimal:2',
+        'base_price' => 'decimal:2',
+        'is_variant_product' => 'boolean',
+    ];
+
+    // 🔗 Relationships
+    public function type()
+    {
+        return $this->belongsTo(ProductType::class, 'product_type_id');
+    }
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function brand()
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    public function unit()
+    {
+        return $this->belongsTo(Unit::class);
+    }
+
+    public function taxType()
+    {
+        return $this->belongsTo(TaxType::class, 'tax_type_id');
+    }
+
+    public function variants()
+    {
+        return $this->hasMany(ProductVariant::class);
+    }
+}

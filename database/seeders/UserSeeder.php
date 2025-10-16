@@ -16,10 +16,17 @@ class UserSeeder extends Seeder
     {
         User::create([
             'name' => 'Super Admin',
-            'email' => 'superadmin@gmail.com',
+            'email' => 'muhammadshoaibk065@gmail.com',
             'mobile' => '12345678', // Changed from 'phone' to 'mobile'
             'cnic' => '1234567890123', // Add CNIC field
-            'role' => 'super-admin', // Add role
+            'password' => Hash::make('password123'),
+        ]);
+
+        User::create([
+            'name' => 'Nasir',
+            'email' => 'abdulnasir9323@gmail.com',
+            'mobile' => '123456789', // Changed from 'phone' to 'mobile'
+            'cnic' => '12345678909123', // Add CNIC field
             'password' => Hash::make('password123'),
         ]);
     }
