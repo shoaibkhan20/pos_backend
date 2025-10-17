@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,7 +13,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Inventory extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
+
+    public function logs()
+    {
+        return $this->morphMany(ActivityLog::class, 'model');
+    }
 
     protected $fillable = [
         'variant_id',

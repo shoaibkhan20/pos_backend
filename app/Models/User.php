@@ -10,8 +10,10 @@ use Spatie\Permission\Traits\HasRoles; // ✅ Import this trait
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles; // ✅ Added HasRoles here
+    use HasApiTokens, HasFactory, HasRoles, Notifiable; // ✅ Added HasRoles here
+
     protected $guard_name = 'sanctum';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -46,5 +48,10 @@ class User extends Authenticatable
             'verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    public function activityLogs()
+    {
+        return $this->hasMany(ActivityLog::class);
     }
 }

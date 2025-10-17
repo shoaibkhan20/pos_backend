@@ -15,7 +15,7 @@ class CustomerTypeController extends Controller
      */
     public function index()
     {
-        $types = CustomerType::all();
+        $types = CustomerType::with('creator')->get();
 
         return response()->json([
             'success' => true,

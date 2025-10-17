@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
+use App\Traits\LogsActivity;
 /**
  * Class StockMovement
  *
@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class StockMovement extends Model
 {
-    use HasFactory;
+    use LogsActivity , HasFactory;
 
     protected $fillable = [
         'variant_id',
@@ -64,5 +64,11 @@ class StockMovement extends Model
     public function isAdjustment(): bool
     {
         return $this->movement_type === 'adjustment';
+    }
+
+
+    public function logs()
+    {
+        return $this->morphMany(ActivityLog::class, 'model');
     }
 }
