@@ -30,12 +30,15 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     Route::post('/customers/types', [CustomerTypeController::class, 'store']);
     Route::get('/customers/types', [CustomerTypeController::class, 'index']);
+    Route::patch('/customers/types/{id}', [CustomerTypeController::class, 'update']);
+    Route::delete('/customers/types/{id}', [CustomerTypeController::class, 'destroy']);
     Route::get('/customers/types/dropdown', [CustomerTypeController::class, 'dropdown']);
 
     Route::post('/customers', [CustomerController::class, 'store']);
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::get('/customers/{id}', [CustomerController::class, 'show']);
     Route::patch('/customers/{id}', [CustomerController::class, 'update']);
+    Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
 
     // Resource route (standard CRUD: index, store, show, update, destroy)
     Route::apiResource('categories', CategoryController::class);

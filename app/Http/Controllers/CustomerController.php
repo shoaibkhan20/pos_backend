@@ -18,8 +18,8 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Customers fetched successfully',
-            'data'    => $customers,
-            'error'   => null,
+            'data' => $customers,
+            'error' => null,
         ]);
     }
 
@@ -31,40 +31,40 @@ class CustomerController extends Controller
     {
         $request->validate([
             'type_name' => 'required|string|exists:customer_types,name',
-            'name'      => 'required|string|max:255',
-            'phone'     => 'required|string|max:20|unique:customers,phone',
-            'email'     => 'nullable|email|unique:customers,email',
-            'address'   => 'nullable|string',
-            'ntn'       => 'nullable|string|max:30',
+            'name' => 'required|string|max:255',
+            'phone' => 'required|string|max:20|unique:customers,phone',
+            'email' => 'nullable|email|unique:customers,email',
+            'address' => 'nullable|string',
+            'ntn' => 'nullable|string|max:30',
         ]);
 
         // 🔹 Fetch customer_type_id by name
         $type = CustomerType::where('name', $request->type_name)->first();
 
-        if (!$type) {
+        if (! $type) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid customer type',
-                'data'    => null,
-                'error'   => ['type_name' => ['Customer type not found.']],
+                'data' => null,
+                'error' => ['type_name' => ['Customer type not found.']],
             ], 422);
         }
 
         // 🔹 Create customer using the resolved type ID
         $customer = Customer::create([
             'customer_type_id' => $type->id,
-            'name'             => $request->name,
-            'phone'            => $request->phone,
-            'email'            => $request->email,
-            'address'          => $request->address,
-            'ntn'              => $request->ntn,
+            'name' => $request->name,
+            'phone' => $request->phone,
+            'email' => $request->email,
+            'address' => $request->address,
+            'ntn' => $request->ntn,
         ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Customer created successfully',
-            'data'    => $customer->load('type'),
-            'error'   => null,
+            'data' => $customer->load('type'),
+            'error' => null,
         ], 201);
     }
 
@@ -73,22 +73,34 @@ class CustomerController extends Controller
      */
     public function show($id)
     {
-        $customer = Customer::with('type')->find($id);
+        $customer = Customer::with('type:id,name') // only select id & name from type
+            ->find($id, ['id', 'customer_type_id', 'name', 'phone', 'email', 'address', 'ntn']); // select only needed fields
 
         if (! $customer) {
             return response()->json([
                 'success' => false,
                 'message' => 'Customer not found',
-                'data'    => null,
-                'error'   => [],
+                'data' => null,
+                'error' => [],
             ], 404);
         }
+
+        // Transform response to include only type name
+        $formattedCustomer = [
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'email' => $customer->email,
+            'address' => $customer->address,
+            'ntn' => $customer->ntn,
+            'type' => $customer->type ? $customer->type->name : null, // 👈 only type name
+        ];
 
         return response()->json([
             'success' => true,
             'message' => 'Customer fetched successfully',
-            'data'    => $customer,
-            'error'   => null,
+            'data' => $formattedCustomer,
+            'error' => null,
         ]);
     }
 
@@ -104,18 +116,18 @@ class CustomerController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Customer not found',
-                'data'    => null,
-                'error'   => [],
+                'data' => null,
+                'error' => [],
             ], 404);
         }
 
         $request->validate([
             'type_name' => 'sometimes|required|string|exists:customer_types,name',
-            'name'      => 'sometimes|required|string|max:255',
-            'phone'     => 'sometimes|required|string|max:20|unique:customers,phone,' . $customer->id,
-            'email'     => 'nullable|email|unique:customers,email,' . $customer->id,
-            'address'   => 'nullable|string',
-            'ntn'       => 'nullable|string|max:30',
+            'name' => 'sometimes|required|string|max:255',
+            'phone' => 'sometimes|required|string|max:20|unique:customers,phone,'.$customer->id,
+            'email' => 'nullable|email|unique:customers,email,'.$customer->id,
+            'address' => 'nullable|string',
+            'ntn' => 'nullable|string|max:30',
         ]);
 
         // 🔹 If type_name provided, resolve its ID
@@ -125,8 +137,8 @@ class CustomerController extends Controller
                 return response()->json([
                     'success' => false,
                     'message' => 'Invalid customer type',
-                    'data'    => null,
-                    'error'   => ['type_name' => ['Customer type not found.']],
+                    'data' => null,
+                    'error' => ['type_name' => ['Customer type not found.']],
                 ], 422);
             }
             $customer->customer_type_id = $type->id;
@@ -138,8 +150,8 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Customer updated successfully',
-            'data'    => $customer->load('type'),
-            'error'   => null,
+            'data' => $customer->load('type'),
+            'error' => null,
         ]);
     }
 
@@ -151,21 +163,18 @@ class CustomerController extends Controller
         $customer = Customer::find($id);
 
         if (! $customer) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Customer not found',
-                'data'    => null,
-                'error'   => [],
-            ], 404);
+            return response()->json(['message' => 'Customer not found'], 404);
         }
+
+        // 🧭 Optional placeholder for later:
+        // if (Sale::where('customer_id', $id)->exists()) {
+        //     return response()->json([
+        //         'message' => 'Cannot delete this customer because it is linked with existing sales.'
+        //     ], 400);
+        // }
 
         $customer->delete();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Customer deleted successfully',
-            'data'    => null,
-            'error'   => null,
-        ]);
+        return response()->json(['message' => 'Customer deleted successfully.']);
     }
 }

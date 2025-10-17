@@ -51,7 +51,7 @@ class UserController extends Controller
             'mobile' => 'required|string|max:20|unique:users',
             'cnic' => 'required|string|max:20|unique:users',
             'role' => 'required|string|exists:roles,name', // role must exist in roles table (optional)
-            'password' => 'required|string|min:6|confirmed',
+            'password' => 'required|string|min:6',
         ]);
 
         // ✅ Create user
