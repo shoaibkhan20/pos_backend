@@ -33,8 +33,13 @@ class ProductPrice extends Model
         return $this->belongsTo(CustomerType::class, 'customer_type_id');
     }
 
-    public function batch()
+    // public function batch()
+    // {
+    //     return $this->belongsTo(ProductBatch::class, 'batch_id');
+    // }
+
+    public function product()
     {
-        return $this->belongsTo(ProductBatch::class, 'batch_id');
+        return $this->belongsTo(Product::class, 'product_id');
     }
 }

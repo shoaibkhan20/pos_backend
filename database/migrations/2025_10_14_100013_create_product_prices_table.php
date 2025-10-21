@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('product_prices', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_type_id')->constrained('customer_types')->cascadeOnDelete();
-            $table->foreignId('batch_id')->constrained('product_batches')->cascadeOnDelete();
+            $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
             $table->decimal('price', 10, 2);
             $table->dateTime('effective_from')->nullable();
             $table->dateTime('effective_to')->nullable();

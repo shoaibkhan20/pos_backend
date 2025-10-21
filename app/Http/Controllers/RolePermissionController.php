@@ -89,4 +89,91 @@ class RolePermissionController extends Controller
             'errors' => null,
         ]);
     }
+
+    /**
+     * Update a role's name and permissions
+     */
+    public function update(Request $request, $id)
+    {
+        $request->validate([
+            'name' => 'required|string|unique:roles,name,'.$id,
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'string|max:255',
+        ]);
+
+        $role = Role::find($id);
+
+        if (! $role) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Role not found',
+                'data' => null,
+                'error' => null,
+            ], 404);
+        }
+
+        // ✅ Update role name
+        $role->update(['name' => $request->name]);
+
+        // ✅ Sync permissions if provided
+        if ($request->has('permissions')) {
+            $assignedPermissions = [];
+
+            foreach ($request->permissions as $permissionName) {
+                $permission = Permission::firstOrCreate(
+                    ['name' => $permissionName],
+                    ['guard_name' => 'sanctum']
+                );
+                $assignedPermissions[] = $permission->name;
+            }
+
+            $role->syncPermissions($assignedPermissions);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role updated successfully',
+            'data' => [
+                'role' => $role->name,
+                'permissions' => $role->permissions->pluck('name'),
+            ],
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Delete a role
+     */
+    public function destroy($id)
+    {
+        $role = Role::find($id);
+
+        if (! $role) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Role not found',
+                'data' => null,
+                'error' => null,
+            ], 404);
+        }
+
+        // ✅ Optional: Check if any users have this role
+        if ($role->users()->count() > 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete role — it is assigned to users.',
+                'data' => null,
+                'error' => null,
+            ], 400);
+        }
+
+        $role->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role deleted successfully',
+            'data' => null,
+            'error' => null,
+        ], 200);
+    }
 }

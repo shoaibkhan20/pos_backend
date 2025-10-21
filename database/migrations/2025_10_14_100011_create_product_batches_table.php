@@ -18,7 +18,7 @@ return new class extends Migration
             $table->date('manufacture_date')->nullable();
             $table->date('expiry_date')->nullable();
             // $table->decimal('purchase_price', 10, 2)->default(0);s
-            $table->integer('quantity_available')->default(0);
+            $table->integer('quantity')->default(0);
             $table->timestamps();
         });
     }

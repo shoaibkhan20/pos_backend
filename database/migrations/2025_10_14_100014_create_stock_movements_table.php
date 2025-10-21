@@ -14,7 +14,10 @@ return new class extends Migration
         Schema::create('stock_movements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('variant_id')->constrained('product_variants')->cascadeOnDelete();
-            $table->foreignId('batch_id')->constrained('product_batches')->cascadeOnDelete();
+             $table->foreignId('inventory_id')
+                  ->constrained('inventories')
+                  ->cascadeOnUpdate()
+                  ->cascadeOnDelete();
             $table->enum('movement_type', ['in', 'out', 'adjustment']);
             $table->integer('quantity')->default(0);
             $table->string('reference_type')->nullable();

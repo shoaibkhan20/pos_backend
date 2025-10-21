@@ -76,4 +76,9 @@ class Product extends Model
     {
         return $this->morphMany(ActivityLog::class, 'model');
     }
+
+    public function prices()
+    {
+        return $this->hasMany(ProductPrice::class, 'product_id');
+    }
 }
