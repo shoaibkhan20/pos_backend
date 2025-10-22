@@ -81,4 +81,26 @@ class Product extends Model
     {
         return $this->hasMany(ProductPrice::class, 'product_id');
     }
+
+    public function inventories()
+    {
+        return $this->hasManyThrough(Inventory::class, ProductVariant::class, 'product_id', 'variant_id');
+    }
+
+    public function batches()
+    {
+        return $this->hasManyThrough(ProductBatch::class, ProductVariant::class, 'product_id', 'variant_id');
+    }
+
+       public function images()
+    {
+        return $this->hasManyThrough(
+            ProductImage::class,          // Final table
+            ProductVariant::class,        // Intermediate table
+            'product_id',                 // Foreign key on ProductVariant
+            'variant_id',                 // Foreign key on ProductImage
+            'id',                         // Local key on Product
+            'id'                          // Local key on ProductVariant
+        );
+    }
 }

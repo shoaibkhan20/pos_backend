@@ -2280,6 +2280,12 @@ namespace App\Models {
      * @property-read int|null $logs_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductPrice> $prices
      * @property-read int|null $prices_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Inventory> $inventories
+     * @property-read int|null $inventories_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductBatch> $batches
+     * @property-read int|null $batches_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductImage> $images
+     * @property-read int|null $images_count
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereName($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereSkuPrefix($value)
@@ -4842,8 +4848,18 @@ namespace App\Models {
     /**
      * App\Models\Unit
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property string $abbreviation
+     * @property string $name
+     * @property int $id
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Product> $products
      * @property-read int|null $products_count
+     * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit whereName($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit whereAbbreviation($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<Unit>|Unit query()
@@ -5147,6 +5163,16 @@ namespace App\Models {
     /**
      * App\Models\User
      *
+     * @property string|null $pin_set_at
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property string|null $pin
+     * @property string $password
+     * @property string $cnic
+     * @property string $mobile
+     * @property string $email
+     * @property string $name
+     * @property int $id
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ActivityLog> $activityLogs
      * @property-read int|null $activityLogs_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \Laravel\Sanctum\PersonalAccessToken> $tokens
@@ -5157,6 +5183,16 @@ namespace App\Models {
      * @property-read int|null $permissions_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Notifications\DatabaseNotification> $notifications
      * @property-read int|null $notifications_count
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereName($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereEmail($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereMobile($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereCnic($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePassword($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePin($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User whereUpdatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<User>|User wherePinSetAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User role()
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User withoutRole()
      * @method static \Illuminate\Database\Eloquent\Builder<User>|User permission()
@@ -5464,8 +5500,18 @@ namespace App\Models {
     /**
      * App\Models\VariantAttribute
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property mixed $display_order
+     * @property string $name
+     * @property int $id
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\VariantValue> $values
      * @property-read int|null $values_count
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute whereName($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute whereDisplayOrder($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<VariantAttribute>|VariantAttribute query()
@@ -5769,9 +5815,21 @@ namespace App\Models {
     /**
      * App\Models\VariantValue
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property mixed $display_order
+     * @property string $value
+     * @property mixed $attribute_id
+     * @property int $id
      * @property-read \App\Models\VariantAttribute $attribute
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductVariant> $variants
      * @property-read int|null $variants_count
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereAttributeId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereValue($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereDisplayOrder($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<VariantValue>|VariantValue query()

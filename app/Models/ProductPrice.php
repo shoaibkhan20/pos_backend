@@ -15,7 +15,7 @@ class ProductPrice extends Model
 
     protected $fillable = [
         'customer_type_id',
-        'batch_id',
+        'product_id',
         'price',
         'effective_from',
         'effective_to',

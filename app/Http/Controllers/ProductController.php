@@ -138,8 +138,6 @@ class ProductController extends Controller
             'lot_number' => $validated['lot_number'] ?? null,
         ]);
 
-        $variants = [];
-
         // ----------------------------
         // VARIANT HANDLING
         // ----------------------------
@@ -161,21 +159,21 @@ class ProductController extends Controller
                     'last_restocked' => now(),
                 ]);
 
-                // Batch
-                $batch = ProductBatch::create([
+                // Batch (quantity field now)
+                ProductBatch::create([
                     'variant_id' => $variant->id,
                     'batch_number' => strtoupper(uniqid('BATCH-')),
                     'manufacture_date' => null,
                     'expiry_date' => null,
-                    'quantity_available' => $v['quantity'] ?? 0,
+                    'quantity' => $v['quantity'] ?? 0,
                 ]);
 
-                // Prices
+                // Prices linked by product_id
                 if (! empty($validated['prices'])) {
                     foreach ($validated['prices'] as $p) {
                         ProductPrice::create([
                             'customer_type_id' => $p['customer_type_id'],
-                            'batch_id' => $batch->id,
+                            'product_id' => $product->id,
                             'price' => $p['price'],
                             'effective_from' => $p['effective_from'] ?? null,
                             'effective_to' => $p['effective_to'] ?? null,
@@ -188,7 +186,6 @@ class ProductController extends Controller
                     foreach ($request->file("variants.$index.images") as $i => $imageFile) {
                         $path = $imageFile->store('products', 'public');
                         $fullUrl = asset('storage/'.$path);
-
                         ProductImage::create([
                             'variant_id' => $variant->id,
                             'image_url' => $fullUrl,
@@ -197,11 +194,9 @@ class ProductController extends Controller
                         ]);
                     }
                 }
-
-                $variants[] = $variant;
             }
         } else {
-            // Non-variant mode
+            // Non-variant product
             $variant = ProductVariant::create([
                 'product_id' => $product->id,
                 'variant_value_id' => null,
@@ -219,12 +214,12 @@ class ProductController extends Controller
             ]);
 
             // Batch
-            $batch = ProductBatch::create([
+            ProductBatch::create([
                 'variant_id' => $variant->id,
                 'batch_number' => strtoupper(uniqid('BATCH-')),
                 'manufacture_date' => null,
                 'expiry_date' => null,
-                'quantity_available' => $validated['quantity'] ?? 0,
+                'quantity' => $validated['quantity'] ?? 0,
             ]);
 
             // Prices
@@ -232,7 +227,7 @@ class ProductController extends Controller
                 foreach ($validated['prices'] as $p) {
                     ProductPrice::create([
                         'customer_type_id' => $p['customer_type_id'],
-                        'batch_id' => $batch->id,
+                        'product_id' => $product->id,
                         'price' => $p['price'],
                         'effective_from' => $p['effective_from'] ?? null,
                         'effective_to' => $p['effective_to'] ?? null,
@@ -254,24 +249,12 @@ class ProductController extends Controller
                     ]);
                 }
             }
-
-            $variants[] = $variant;
         }
 
         DB::commit();
 
-        $product->load([
-            'variants.images',
-            'brand', 'unit', 'category', 'type', 'taxType',
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Product created successfully',
-            'data' => $product,
-            'errors' => null,
-        ], 201);
-
+        // 🔹 Build show-like response
+        return $this->show($product->id);
     }
 
     /**
@@ -295,12 +278,11 @@ class ProductController extends Controller
             'variants.value.attribute:id,name',
             'variants.images:id,variant_id,image_url,is_primary,display_order',
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
+            'variants.batches:id,variant_id,batch_number,manufacture_date,expiry_date,quantity,created_at',
 
-            // 🔹 Prices for each variant (linked via batch_id internally)
-            'variants.batches.prices' => function ($query) {
-                $query->select('id', 'batch_id', 'customer_type_id', 'price', 'effective_from', 'effective_to');
-            },
-            'variants.batches.prices.customerType:id,name,discount_rate',
+            // 🔹 Product-level relationships
+            'prices.customerType:id,name,discount_rate',
+            'images', // 👈 now added
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id', 'brand_id',
@@ -310,7 +292,7 @@ class ProductController extends Controller
             ])
             ->findOrFail($id);
 
-        // 🔸 Common fields
+        // 🔸 Common product details
         $data = [
             'id' => $product->id,
             'name' => $product->name,
@@ -327,26 +309,24 @@ class ProductController extends Controller
             'category' => optional($product->category)->name,
             'unit' => optional($product->unit)->name,
             'unit_abbreviation' => optional($product->unit)->abbreviation,
-            'unit_value' =>$product->unit_value,
+            'unit_value' => $product->unit_value,
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
         ];
 
+        // 🔹 Product-level Prices
+        $data['prices'] = $product->prices->map(fn ($price) => [
+            'customer_type' => optional($price->customerType)->name,
+            'discount_rate' => optional($price->customerType)->discount_rate,
+            'price' => $price->price,
+            'effective_from' => $price->effective_from,
+            'effective_to' => $price->effective_to,
+        ]);
+
         // 🔹 If product has variants
         if ($product->is_variant_product) {
             $data['variants'] = $product->variants->map(function ($variant) {
-                // Merge all prices for this variant (from all its batches)
-                $prices = $variant->batches
-                    ->flatMap(fn ($batch) => $batch->prices)
-                    ->map(fn ($price) => [
-                        'customer_type' => optional($price->customerType)->name,
-                        'discount_rate' => optional($price->customerType)->discount_rate,
-                        'price' => $price->price,
-                        'effective_from' => $price->effective_from,
-                        'effective_to' => $price->effective_to,
-                    ])->values();
-
                 return [
                     'id' => $variant->id,
                     'sku' => $variant->sku,
@@ -359,29 +339,24 @@ class ProductController extends Controller
                         'reorder_level' => $variant->inventory->reorder_level,
                         'last_restocked' => $variant->inventory->last_restocked,
                     ] : null,
+                    'batches' => $variant->batches->map(fn ($batch) => [
+                        'batch_number' => $batch->batch_number,
+                        'quantity' => $batch->quantity,
+                        'manufacture_date' => $batch->manufacture_date,
+                        'expiry_date' => $batch->expiry_date,
+                        'created_at' => $batch->created_at,
+                    ]),
                     'images' => $variant->images->map(fn ($img) => [
                         'image_url' => $img->image_url,
                         'is_primary' => $img->is_primary,
                         'display_order' => $img->display_order,
                     ]),
-                    'prices' => $prices,
                 ];
             });
         }
         // 🔹 Non-variant product
         else {
             $variant = $product->variants->first();
-
-            // Merge all prices for this non-variant
-            $prices = $variant?->batches
-                ->flatMap(fn ($batch) => $batch->prices)
-                ->map(fn ($price) => [
-                    'customer_type' => optional($price->customerType)->name,
-                    'discount_rate' => optional($price->customerType)->discount_rate,
-                    'price' => $price->price,
-                    'effective_from' => $price->effective_from,
-                    'effective_to' => $price->effective_to,
-                ])->values() ?? [];
 
             $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
             $data['inventory'] = $variant && $variant->inventory ? [
@@ -390,7 +365,22 @@ class ProductController extends Controller
                 'reorder_level' => $variant->inventory->reorder_level,
                 'last_restocked' => $variant->inventory->last_restocked,
             ] : null;
-            $data['prices'] = $prices;
+
+            // Include batch info
+            $data['batches'] = $variant?->batches->map(fn ($batch) => [
+                'batch_number' => $batch->batch_number,
+                'quantity' => $batch->quantity,
+                'manufacture_date' => $batch->manufacture_date,
+                'expiry_date' => $batch->expiry_date,
+                'created_at' => $batch->created_at,
+            ]) ?? [];
+
+            // ✅ Include product-level images (for non-variant products)
+            $data['images'] = $product->images->map(fn ($img) => [
+                'image_url' => $img->image_url,
+                'is_primary' => $img->is_primary,
+                'display_order' => $img->display_order,
+            ]);
         }
 
         return response()->json([

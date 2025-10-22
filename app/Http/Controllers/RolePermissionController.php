@@ -11,21 +11,38 @@ class RolePermissionController extends Controller
     /**
      * Create a new role dynamically
      */
-    public function createRole(Request $request)
+    public function createRoleWithPermissions(Request $request)
     {
         $request->validate([
             'name' => 'required|string|unique:roles,name',
+            'permissions' => 'nullable|array|min:1',
+            'permissions.*' => 'string|max:255',
         ]);
-
+        // ✅ Step 1: Create the role
         $role = Role::create([
             'name' => $request->name,
-            'guard_name' => 'sanctum', // since you're using Sanctum
+            'guard_name' => 'sanctum', // adjust if using a different guard
         ]);
-
+        $assignedPermissions = [];
+        // ✅ Step 2: If permissions provided, create & assign them
+        if ($request->has('permissions')) {
+            foreach ($request->permissions as $permissionName) {
+                $permission = Permission::firstOrCreate(
+                    ['name' => $permissionName],
+                    ['guard_name' => 'sanctum']
+                );
+                $assignedPermissions[] = $permission->name;
+            }
+            $role->syncPermissions($assignedPermissions);
+        }
+        // ✅ Step 3: Return response
         return response()->json([
             'success' => true,
-            'message' => 'Role created successfully',
-            'data' => $role,
+            'message' => 'Role created successfully'.($assignedPermissions ? ' with permissions' : ''),
+            'data' => [
+                'role' => $role,
+                'permissions' => $assignedPermissions,
+            ],
             'error' => null,
         ], 201);
     }

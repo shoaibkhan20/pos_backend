@@ -24,7 +24,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::patch('/users/{id}', [UserController::class, 'update']);
     Route::post('/pin/set', [AuthController::class, 'setPin']);
     Route::post('/pin/login', [AuthController::class, 'loginWithPin']);
-    Route::post('/roles', [RolePermissionController::class, 'createRole']);
+    Route::post('/roles', [RolePermissionController::class, 'createRoleWithPermissions']);
     Route::get('/roles', [RolePermissionController::class, 'getRolesWithPermissions']);
     Route::patch('/roles/{id}', [RolePermissionController::class, 'update']);
     Route::delete('/roles/{id}', [RolePermissionController::class, 'destroy']);
