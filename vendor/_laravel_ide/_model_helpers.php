@@ -4215,16 +4215,13 @@ namespace App\Models {
      * @property string|null $reference_type
      * @property integer $quantity
      * @property string $movement_type
-     * @property mixed $inventory_id
      * @property mixed $variant_id
      * @property int $id
      * @property-read \App\Models\ProductVariant $variant
-     * @property-read \App\Models\ProductBatch $batch
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ActivityLog> $logs
      * @property-read int|null $logs_count
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereVariantId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereInventoryId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereMovementType($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereReferenceType($value)

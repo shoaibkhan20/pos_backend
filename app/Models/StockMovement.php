@@ -2,23 +2,17 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Traits\LogsActivity;
-/**
- * Class StockMovement
- *
- * Represents any stock adjustment or movement in the system.
- * Used for purchases (in), sales (out), and manual adjustments.
- */
+
 class StockMovement extends Model
 {
-    use LogsActivity , HasFactory;
+    use HasFactory, LogsActivity;
 
     protected $fillable = [
         'variant_id',
-        'batch_id',
-        'movement_type',
+        'movement_type',   // 'in', 'out', 'adjustment'
         'quantity',
         'reference_type',
     ];
@@ -31,44 +25,72 @@ class StockMovement extends Model
     /**
      * 🔗 Relationships
      */
-
-    // Each stock movement belongs to a specific product variant
     public function variant()
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
-    // Each stock movement is tied to a specific batch
-    public function batch()
+    public function logs()
     {
-        return $this->belongsTo(ProductBatch::class, 'batch_id');
+        return $this->morphMany(ActivityLog::class, 'model');
     }
 
     /**
-     * 🚦 Accessors / Helpers
+     * 🚀 Boot Method – Automate Inventory Sync
      */
+    protected static function booted()
+    {
+        static::created(function ($movement) {
+            $movement->applyToInventory();
+        });
+    }
 
-    // Check if this movement adds to inventory
+    /**
+     * 🧮 Apply movement impact to Inventory
+     */
+    protected function applyToInventory()
+    {
+        $inventory = Inventory::firstOrCreate(
+            ['variant_id' => $this->variant_id],
+            [
+                'current_stock' => 0,
+                'low_stock_threshold' => 0,
+                'reorder_level' => 0,
+            ]
+        );
+
+        switch ($this->movement_type) {
+            case 'in': // stock coming in (purchase, restock, return-in)
+                $inventory->increment('current_stock', $this->quantity);
+                break;
+
+            case 'out': // stock going out (sale, usage, return-out)
+                $inventory->decrement('current_stock', $this->quantity);
+                break;
+
+            case 'adjustment': // manual correction to set exact value
+                $inventory->update(['current_stock' => $this->quantity]);
+                break;
+        }
+
+        $inventory->update(['last_restocked' => now()]);
+    }
+
+    /**
+     * 🚦 Helper Methods
+     */
     public function isInbound(): bool
     {
         return $this->movement_type === 'in';
     }
 
-    // Check if this movement removes stock
     public function isOutbound(): bool
     {
         return $this->movement_type === 'out';
     }
 
-    // Check if this is a manual correction
     public function isAdjustment(): bool
     {
         return $this->movement_type === 'adjustment';
-    }
-
-
-    public function logs()
-    {
-        return $this->morphMany(ActivityLog::class, 'model');
     }
 }
