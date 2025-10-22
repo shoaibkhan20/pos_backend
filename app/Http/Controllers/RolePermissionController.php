@@ -14,13 +14,13 @@ class RolePermissionController extends Controller
     public function createRoleWithPermissions(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|unique:roles,name',
+            'role' => 'required|string|unique:roles,name',
             'permissions' => 'nullable|array|min:1',
             'permissions.*' => 'string|max:255',
         ]);
         // ✅ Step 1: Create the role
         $role = Role::create([
-            'name' => $request->name,
+            'name' => $request->role,
             'guard_name' => 'sanctum', // adjust if using a different guard
         ]);
         $assignedPermissions = [];
@@ -113,13 +113,12 @@ class RolePermissionController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'name' => 'required|string|unique:roles,name,'.$id,
+            'role' => 'required|string|unique:roles,name,'.$id,
             'permissions' => 'nullable|array',
             'permissions.*' => 'string|max:255',
         ]);
 
         $role = Role::find($id);
-
         if (! $role) {
             return response()->json([
                 'success' => false,
@@ -130,7 +129,7 @@ class RolePermissionController extends Controller
         }
 
         // ✅ Update role name
-        $role->update(['name' => $request->name]);
+        $role->update(['name' => $request->role]);
 
         // ✅ Sync permissions if provided
         if ($request->has('permissions')) {
@@ -183,9 +182,7 @@ class RolePermissionController extends Controller
                 'error' => null,
             ], 400);
         }
-
         $role->delete();
-
         return response()->json([
             'success' => true,
             'message' => 'Role deleted successfully',
