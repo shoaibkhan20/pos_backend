@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CustomerType;
 use App\Models\Customer;
+use App\Models\CustomerType;
 use App\Models\ProductPrice;
 use Illuminate\Http\Request;
-
 
 class CustomerTypeController extends Controller
 {
@@ -15,13 +14,23 @@ class CustomerTypeController extends Controller
      */
     public function index()
     {
-        $types = CustomerType::with('creator')->get();
+        $types = CustomerType::select('id', 'name', 'created_at')
+            ->orderBy('name')
+            ->get()
+            ->map(function ($type) {
+                return [
+                    'id' => $type->id,
+                    'name' => $type->name,
+                    'created_by' => optional($type->creator)->name,
+                    'created_at' => $type->created_at->format('Y-m-d H:i:s'),
+                ];
+            });
 
         return response()->json([
             'success' => true,
-            'message' => 'Customer types fetched successfully',
+            'message' => 'Customer types fetched successfully.',
             'data' => $types,
-            'error' => null,
+            'errors' => null,
         ]);
     }
 
@@ -122,26 +131,36 @@ class CustomerTypeController extends Controller
         $customerType = CustomerType::find($id);
 
         if (! $customerType) {
-            return response()->json(['message' => 'Customer type not found'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Customer type not found.',
+                'data' => null,
+                'errors' => [
+                    'NotFound' => 'No customer type exists with the provided ID.',
+                ],
+            ], 404);
         }
 
-        // 🔹 Check for any existing customers or product prices linked to this type
+        // 🔹 Check for related customers or product prices
         $hasCustomers = Customer::where('customer_type_id', $id)->exists();
         $hasPrices = ProductPrice::where('customer_type_id', $id)->exists();
 
         if ($hasCustomers || $hasPrices) {
             return response()->json([
-                'success'=>false,
-                'message' => 'Cannot delete this customer type',
-                'data'=> null,
+                'success' => false,
+                'message' => 'Cannot delete this customer type.',
+                'data' => null,
                 'errors' => [
-                    'Delete' => 'Customer type linked with other data'
-                ]
+                    'Delete' => 'This customer type is linked with existing customers or product prices.',
+                ],
             ], 400);
         }
-
         $customerType->delete();
-
-        return response()->json(['message' => 'Customer type deleted successfully.']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer type deleted successfully.',
+            'data' => null,
+            'errors' => null,
+        ], 200);
     }
 }

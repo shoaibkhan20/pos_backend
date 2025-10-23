@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Model;
 class Product extends Model
 {
     use HasFactory , LogsActivity;
-
     protected $fillable = [
         'name',
         'sku_prefix',
@@ -58,6 +57,11 @@ class Product extends Model
         return $this->belongsTo(Unit::class);
     }
 
+    public function unitConversion()
+    {
+        return $this->hasOne(UnitConversion::class);
+    }
+
     public function taxType()
     {
         return $this->belongsTo(TaxType::class, 'tax_type_id');
@@ -88,15 +92,20 @@ class Product extends Model
         return $this->hasManyThrough(ProductBatch::class, ProductVariant::class, 'product_id', 'variant_id');
     }
 
-       public function images()
+    // public function images()
+    // {
+    //     return $this->hasManyThrough(
+    //         ProductImage::class,          // Final table
+    //         ProductVariant::class,        // Intermediate table
+    //         'product_id',                 // Foreign key on ProductVariant
+    //         'variant_id',                 // Foreign key on ProductImage
+    //         'id',                         // Local key on Product
+    //         'id'                          // Local key on ProductVariant
+    //     );
+    // }
+
+    public function images()
     {
-        return $this->hasManyThrough(
-            ProductImage::class,          // Final table
-            ProductVariant::class,        // Intermediate table
-            'product_id',                 // Foreign key on ProductVariant
-            'variant_id',                 // Foreign key on ProductImage
-            'id',                         // Local key on Product
-            'id'                          // Local key on ProductVariant
-        );
+        return $this->hasMany(ProductImage::class,'product_id');
     }
 }

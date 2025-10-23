@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 class TaxType extends Model
 {
     use HasFactory;
-
     protected $fillable = ['name', 'rate'];
 
     public function products()

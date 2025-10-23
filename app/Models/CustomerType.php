@@ -35,6 +35,6 @@ class CustomerType extends Model
         )
             ->where('activity_logs.model_type', '=', self::class)
             ->where('activity_logs.action_type', '=', 'create')
-            ->select('users.name', 'activity_logs.model_id as laravel_through_key');
+            ->select('users.name');
     }
 }

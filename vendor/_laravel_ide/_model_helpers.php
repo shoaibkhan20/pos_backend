@@ -2938,11 +2938,13 @@ namespace App\Models {
      * @property bool $is_primary
      * @property mixed $display_order
      * @property string $image_url
+     * @property mixed $product_id
      * @property mixed $variant_id
      * @property int $id
      * @property-read \App\Models\ProductVariant $variant
      * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereVariantId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereProductId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereImageUrl($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereDisplayOrder($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductImage>|ProductImage whereIsPrimary($value)
@@ -5161,9 +5163,23 @@ namespace App\Models {
     /**
      * App\Models\UnitConversion
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property float $conversion_factor
+     * @property mixed $to_unit_id
+     * @property mixed $from_unit_id
+     * @property mixed $product_id
+     * @property int $id
      * @property-read \App\Models\Product $product
      * @property-read \App\Models\Unit $fromUnit
      * @property-read \App\Models\Unit $toUnit
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereProductId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereFromUnitId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereToUnitId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereConversionFactor($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion query()
