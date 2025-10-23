@@ -12,6 +12,7 @@ use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\TaxTypeController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VariantAttributeController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -30,13 +31,13 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::patch('/roles/{id}', [RolePermissionController::class, 'update']);
     Route::delete('/roles/{id}', [RolePermissionController::class, 'destroy']);
     Route::post('/permissions', [RolePermissionController::class, 'createAndAssignPermissions']);
-
+    //customer types
     Route::post('/customers/types', [CustomerTypeController::class, 'store']);
     Route::get('/customers/types', [CustomerTypeController::class, 'index']);
     Route::patch('/customers/types/{id}', [CustomerTypeController::class, 'update']);
     Route::delete('/customers/types/{id}', [CustomerTypeController::class, 'destroy']);
     Route::get('/customers/types/dropdown', [CustomerTypeController::class, 'dropdown']);
-
+    // customers
     Route::post('/customers', [CustomerController::class, 'store']);
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::get('/customers/{id}', [CustomerController::class, 'show']);
@@ -49,8 +50,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('product-types', ProductTypeController::class);
     Route::apiResource('units', UnitController::class);
     Route::apiResource('tax-types', TaxTypeController::class);
+    Route::apiResource('variations', VariantAttributeController::class);
+    Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);
 
 
+    //products
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);

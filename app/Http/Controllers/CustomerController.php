@@ -13,7 +13,18 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        $customers = Customer::with('type')->get();
+        $customers = Customer::with('type')->get()->map(function ($customer) {
+            return [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'email' => $customer->email,
+                'address' => $customer->address,
+                'ntn' => $customer->ntn,
+                'type' => $customer->type ? $customer->type->name : null,
+                'created_at' => $customer->created_at,
+            ];
+        });
 
         return response()->json([
             'success' => true,

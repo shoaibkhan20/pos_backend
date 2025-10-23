@@ -21,7 +21,7 @@ class VariantValue extends Model
     {
         return $this->belongsTo(VariantAttribute::class, 'attribute_id');
     }
-
+    
     /** Each value can be used by many product variants. */
     public function variants()
     {
