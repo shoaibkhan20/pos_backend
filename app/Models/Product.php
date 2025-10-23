@@ -27,12 +27,8 @@ class Product extends Model
         'applicable_tax',
         'article_number',
         'book_number',
-        'warehouse_location',
-        'rack_number',
-        'base_price',
         'is_variant_product',
         'barcode',
-        'lot_number',
     ];
 
     protected $casts = [

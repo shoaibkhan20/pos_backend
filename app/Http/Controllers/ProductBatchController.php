@@ -36,22 +36,27 @@ class ProductBatchController extends Controller
         $validated = $request->validate([
             'product_id' => 'nullable|exists:products,id',
             'variant_id' => 'nullable|exists:product_variants,id',
-            'batch_number' => 'required|string|max:255|unique:product_batches,batch_number',
+            'batch_number' => 'nullable|string|max:255|unique:product_batches,batch_number',
             'manufacture_date' => 'nullable|date',
             'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
             'quantity' => 'required|numeric|min:1',
             'remarks' => 'nullable|string|max:500',
+
+            // Newly added fields for product_batches
+            'warehouse_location' => 'nullable|string|max:100',
+            'rack_number' => 'nullable|string|max:100',
+            'base_price' => 'nullable|numeric|min:0',
+            'lot_number' => 'nullable|string|max:100',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use (&$validated) {
             // 🧩 Step 1: Determine variant ID (handle non-variant products)
             $variantId = $validated['variant_id'] ?? null;
 
             if (! $variantId && isset($validated['product_id'])) {
-                // Try to fetch existing variant
                 $variant = ProductVariant::where('product_id', $validated['product_id'])->first();
+
                 if (! $variant) {
-                    // Create a default variant if it doesn’t exist
                     $product = Product::find($validated['product_id']);
                     $variant = ProductVariant::create([
                         'product_id' => $product->id,
@@ -59,24 +64,38 @@ class ProductBatchController extends Controller
                         'is_active' => true,
                     ]);
                 }
+
                 $variantId = $variant->id;
             }
 
-            // 🧩 Step 2: Create Product Batch
+            // 🧩 Step 2: Auto-generate Batch Number (if not provided)
+            if (empty($validated['batch_number'])) {
+                $prefix = 'B'.now()->format('md'); // e.g., B1022 (Oct 22)
+                $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+                $validated['batch_number'] = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+                // Example: B1022-001
+            }
+
+            // 🧩 Step 3: Create Product Batch
             $batch = ProductBatch::create([
                 'variant_id' => $variantId,
                 'batch_number' => $validated['batch_number'],
                 'manufacture_date' => $validated['manufacture_date'] ?? null,
                 'expiry_date' => $validated['expiry_date'] ?? null,
                 'quantity' => $validated['quantity'],
+                'remarks' => $validated['remarks'] ?? null,
+                'warehouse_location' => $validated['warehouse_location'] ?? null,
+                'rack_number' => $validated['rack_number'] ?? null,
+                'base_price' => $validated['base_price'] ?? null,
+                'lot_number' => $validated['lot_number'] ?? null,
             ]);
 
-            // 🧩 Step 3: Log Stock Movement — inventory auto-updates via model
+            // 🧩 Step 4: Log Stock Movement — inventory auto-updates via model
             StockMovement::create([
                 'variant_id' => $variantId,
-                'movement_type' => 'in', // follows your model convention ('in', 'out', 'adjustment')
+                'movement_type' => 'in',
                 'quantity' => $validated['quantity'],
-                'reference_type' => 'batch:'.$batch->batch_number, // string reference (not FK)
+                'reference_type' => 'batch:'.$batch->batch_number,
             ]);
         });
 

@@ -8,8 +8,10 @@ use App\Models\ProductBatch;
 use App\Models\ProductImage;
 use App\Models\ProductPrice;
 use App\Models\ProductVariant;
+use App\Models\VariantValue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
@@ -48,7 +50,6 @@ class ProductController extends Controller
                     'is_variant_product' => $product->is_variant_product,
                 ];
             });
-
         return response()->json([
             'success' => true,
             'message' => 'Product list fetched successfully',
@@ -85,13 +86,16 @@ class ProductController extends Controller
             'is_variant_product' => 'required|boolean',
             'article_number' => 'nullable|string|max:100',
             'book_number' => 'nullable|string|max:100',
-            'warehouse_location' => 'nullable|string|max:100',
-            'rack_number' => 'nullable|string|max:100',
             'barcode' => 'nullable|string|max:100',
-            'lot_number' => 'nullable|string|max:100',
 
             // Non-variant specific
             'quantity' => 'nullable|integer|min:0',
+
+            // Batch fields (moved here)
+            'warehouse_location' => 'nullable|string|max:100',
+            'rack_number' => 'nullable|string|max:100',
+            'base_price' => 'nullable|numeric|min:0',
+            'lot_number' => 'nullable|string|max:100',
 
             // Pricing
             'prices' => 'nullable|array',
@@ -103,7 +107,7 @@ class ProductController extends Controller
             // Variants
             'variants' => 'nullable|array',
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
-            'variants.*.sku' => 'required_with:variants|string',
+            'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
             'variants.*.images' => 'nullable|array',
             'variants.*.images.*' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -132,21 +136,37 @@ class ProductController extends Controller
             'is_variant_product' => $validated['is_variant_product'],
             'article_number' => $validated['article_number'] ?? null,
             'book_number' => $validated['book_number'] ?? null,
-            'warehouse_location' => $validated['warehouse_location'] ?? null,
-            'rack_number' => $validated['rack_number'] ?? null,
             'barcode' => $validated['barcode'] ?? null,
-            'lot_number' => $validated['lot_number'] ?? null,
         ]);
+
+        // Prices
+        if (! empty($validated['prices'])) {
+            foreach ($validated['prices'] as $p) {
+                ProductPrice::create([
+                    'customer_type_id' => $p['customer_type_id'],
+                    'product_id' => $product->id,
+                    'price' => $p['price'],
+                    'effective_from' => $p['effective_from'] ?? null,
+                    'effective_to' => $p['effective_to'] ?? null,
+                ]);
+            }
+        }
 
         // ----------------------------
         // VARIANT HANDLING
         // ----------------------------
         if ($validated['is_variant_product']) {
             foreach ($validated['variants'] as $index => $v) {
+                // Fetch the variant value (e.g. "Red", "Blue", "Large")
+                $variantValue = VariantValue::find($v['variant_value_id']);
+
+                // Generate SKU using product sku_prefix + variant value
+                $autoSku = strtoupper($product->sku_prefix.'-'.Str::slug($variantValue->value, '-'));
+
                 $variant = ProductVariant::create([
                     'product_id' => $product->id,
                     'variant_value_id' => $v['variant_value_id'],
-                    'sku' => $v['sku'],
+                    'sku' => $autoSku,
                     'is_active' => true,
                 ]);
 
@@ -159,27 +179,22 @@ class ProductController extends Controller
                     'last_restocked' => now(),
                 ]);
 
-                // Batch (quantity field now)
+                // Batch
+                // 🔹 Generate Batch Number (B + month + day + counter)
+                $prefix = 'B'.now()->format('md'); // e.g., B1022 (Oct 22)
+                $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+                $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT)); // e.g., B1022-001
                 ProductBatch::create([
                     'variant_id' => $variant->id,
-                    'batch_number' => strtoupper(uniqid('BATCH-')),
+                    'batch_number' => $batchNumber,
                     'manufacture_date' => null,
                     'expiry_date' => null,
                     'quantity' => $v['quantity'] ?? 0,
+                    'warehouse_location' => $validated['warehouse_location'] ?? null,
+                    'rack_number' => $validated['rack_number'] ?? null,
+                    'base_price' => $validated['base_price'] ?? null,
+                    'lot_number' => $validated['lot_number'] ?? null,
                 ]);
-
-                // Prices linked by product_id
-                if (! empty($validated['prices'])) {
-                    foreach ($validated['prices'] as $p) {
-                        ProductPrice::create([
-                            'customer_type_id' => $p['customer_type_id'],
-                            'product_id' => $product->id,
-                            'price' => $p['price'],
-                            'effective_from' => $p['effective_from'] ?? null,
-                            'effective_to' => $p['effective_to'] ?? null,
-                        ]);
-                    }
-                }
 
                 // Variant Images
                 if ($request->hasFile("variants.$index.images")) {
@@ -203,7 +218,6 @@ class ProductController extends Controller
                 'sku' => $product->sku_prefix.'-DEFAULT',
                 'is_active' => true,
             ]);
-
             // Inventory
             Inventory::create([
                 'variant_id' => $variant->id,
@@ -214,26 +228,21 @@ class ProductController extends Controller
             ]);
 
             // Batch
+            // 🔹 Generate Batch Number (B + month + day + counter)
+            $prefix = 'B'.now()->format('md'); // e.g., B1022 (Oct 22)
+            $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+            $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT)); // e.g., B1022-001
             ProductBatch::create([
                 'variant_id' => $variant->id,
-                'batch_number' => strtoupper(uniqid('BATCH-')),
+                'batch_number' => $batchNumber,
                 'manufacture_date' => null,
                 'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
+                'warehouse_location' => $validated['warehouse_location'] ?? null,
+                'rack_number' => $validated['rack_number'] ?? null,
+                'base_price' => $validated['base_price'] ?? null,
+                'lot_number' => $validated['lot_number'] ?? null,
             ]);
-
-            // Prices
-            if (! empty($validated['prices'])) {
-                foreach ($validated['prices'] as $p) {
-                    ProductPrice::create([
-                        'customer_type_id' => $p['customer_type_id'],
-                        'product_id' => $product->id,
-                        'price' => $p['price'],
-                        'effective_from' => $p['effective_from'] ?? null,
-                        'effective_to' => $p['effective_to'] ?? null,
-                    ]);
-                }
-            }
 
             // Product-level Images
             if ($request->hasFile('images')) {
@@ -253,7 +262,7 @@ class ProductController extends Controller
 
         DB::commit();
 
-        // 🔹 Build show-like response
+        // 🔹 Return response (reusing show)
         return $this->show($product->id);
     }
 
@@ -272,23 +281,35 @@ class ProductController extends Controller
 
             // 🔹 Variants and related data
             'variants' => function ($query) {
-                $query->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active');
+                $query->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
+                    ->with([
+                        'value:id,attribute_id,value',
+                        'value.attribute:id,name',
+                        'images:id,variant_id,image_url,is_primary,display_order',
+                        'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
+                        'batches',
+                    ]);
             },
-            'variants.value:id,attribute_id,value',
-            'variants.value.attribute:id,name',
-            'variants.images:id,variant_id,image_url,is_primary,display_order',
-            'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
-            'variants.batches:id,variant_id,batch_number,manufacture_date,expiry_date,quantity,created_at',
 
             // 🔹 Product-level relationships
             'prices.customerType:id,name,discount_rate',
-            'images', // 👈 now added
+            'images',
         ])
             ->select([
-                'id', 'name', 'sku_prefix', 'product_type_id', 'category_id', 'brand_id',
-                'unit_id', 'description', 'tax_type_id', 'applicable_tax',
-                'article_number', 'book_number', 'warehouse_location', 'rack_number',
-                'base_price', 'is_variant_product', 'barcode', 'lot_number',
+                'id',
+                'name',
+                'sku_prefix',
+                'product_type_id',
+                'category_id',
+                'brand_id',
+                'unit_id',
+                'description',
+                'tax_type_id',
+                'applicable_tax',
+                'article_number',
+                'book_number',
+                'is_variant_product',
+                'barcode',
             ])
             ->findOrFail($id);
 
@@ -298,11 +319,7 @@ class ProductController extends Controller
             'name' => $product->name,
             'sku_prefix' => $product->sku_prefix,
             'description' => $product->description,
-            'base_price' => $product->base_price,
             'barcode' => $product->barcode,
-            'lot_number' => $product->lot_number,
-            'warehouse_location' => $product->warehouse_location,
-            'rack_number' => $product->rack_number,
             'is_variant_product' => $product->is_variant_product,
             'applicable_tax' => $product->applicable_tax,
             'brand' => optional($product->brand)->name,
@@ -344,6 +361,10 @@ class ProductController extends Controller
                         'quantity' => $batch->quantity,
                         'manufacture_date' => $batch->manufacture_date,
                         'expiry_date' => $batch->expiry_date,
+                        'warehouse_location' => $batch->warehouse_location,
+                        'rack_number' => $batch->rack_number,
+                        'base_price' => $batch->base_price,
+                        'lot_number' => $batch->lot_number,
                         'created_at' => $batch->created_at,
                     ]),
                     'images' => $variant->images->map(fn ($img) => [
@@ -366,16 +387,20 @@ class ProductController extends Controller
                 'last_restocked' => $variant->inventory->last_restocked,
             ] : null;
 
-            // Include batch info
+            // Include batch info (now includes warehouse, rack, base price, lot number)
             $data['batches'] = $variant?->batches->map(fn ($batch) => [
                 'batch_number' => $batch->batch_number,
                 'quantity' => $batch->quantity,
                 'manufacture_date' => $batch->manufacture_date,
                 'expiry_date' => $batch->expiry_date,
+                'warehouse_location' => $batch->warehouse_location,
+                'rack_number' => $batch->rack_number,
+                'base_price' => $batch->base_price,
+                'lot_number' => $batch->lot_number,
                 'created_at' => $batch->created_at,
             ]) ?? [];
 
-            // ✅ Include product-level images (for non-variant products)
+            // ✅ Product-level Images
             $data['images'] = $product->images->map(fn ($img) => [
                 'image_url' => $img->image_url,
                 'is_primary' => $img->is_primary,

@@ -25,12 +25,8 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->string('article_number')->nullable();
             $table->string('book_number')->nullable();
-            $table->string('warehouse_location')->nullable();
-            $table->string('rack_number')->nullable();
-            $table->decimal('base_price', 10, 2)->nullable();
             $table->boolean('is_variant_product')->default(false);
             $table->string('barcode')->nullable();
-            $table->string('lot_number')->nullable();
             $table->timestamps();
         });
 
