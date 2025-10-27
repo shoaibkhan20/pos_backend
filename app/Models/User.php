@@ -7,11 +7,11 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles; // ✅ Import this trait
-
+use App\Traits\LogsActivity;
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, HasRoles, Notifiable; // ✅ Added HasRoles here
-
+    use LogsActivity;
     protected $guard_name = 'sanctum';
 
     /**
