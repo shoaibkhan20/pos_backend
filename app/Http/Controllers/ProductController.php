@@ -445,8 +445,6 @@ class ProductController extends Controller
         // 🔹 Non-variant product
         else {
             $variant = $product->variants->first();
-
-            $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
             $data['inventory'] = $variant && $variant->inventory ? [
                 'current_stock' => $variant->inventory->current_stock,
                 'low_stock_threshold' => $variant->inventory->low_stock_threshold,
