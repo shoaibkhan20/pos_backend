@@ -4,27 +4,24 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use Illuminate\Http\Request;
+
 class CategoryController extends Controller
 {
     public function index()
     {
-        // Fetch all categories with their children
-        $categories = Category::with(['children:id,name,parent_id'])
-            ->whereNull('parent_id') // only top-level parents
-            ->select('id', 'name')
+        $categories = Category::with('creator')
+            ->orderBy('id','asc')
+            ->whereNull('parent_id') // only top-level categories
+            ->select('id', 'name', 'created_at')
             ->orderBy('name')
             ->get();
-        // Transform data for cleaner API response
+
         $data = $categories->map(function ($category) {
             return [
                 'id' => $category->id,
                 'name' => $category->name,
-                'children' => $category->children->map(function ($child) {
-                    return [
-                        'id' => $child->id,
-                        'name' => $child->name,
-                    ];
-                }),
+                'created_at' => $category->created_at ? $category->created_at->format('Y-m-d H:i:s') : null,
+                'created_by' => $category->creator ? $category->creator->name : 'N/A',
             ];
         });
 

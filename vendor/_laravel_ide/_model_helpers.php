@@ -657,6 +657,7 @@ namespace App\Models {
      * @property-read int|null $children_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Product> $products
      * @property-read int|null $products_count
+     * @property-read \App\Models\User $creator
      * @method static \Illuminate\Database\Eloquent\Builder<Category>|Category whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Category>|Category whereName($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Category>|Category whereParentId($value)

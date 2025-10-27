@@ -13,7 +13,7 @@ class UserController extends Controller
     {
 
         // ✅ Eager load user's role and that role's permissions
-        $users = User::with('roles.permissions')->get();
+        $users = User::with('roles.permissions')->orderBy('id','asc')->get();
 
         // ✅ Format data for clean response
         $data = $users->map(function ($user) {

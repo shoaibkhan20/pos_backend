@@ -11,7 +11,7 @@ class UnitController extends Controller
     public function index()
     {
         $units = Unit::select('id', 'name', 'abbreviation')
-            ->orderBy('name')
+            ->orderBy('id','asc')
             ->get();
 
         return response()->json([

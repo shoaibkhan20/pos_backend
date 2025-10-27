@@ -12,7 +12,7 @@ class VariantAttributeController extends Controller
     public function index()
     {
         $attributes = VariantAttribute::select('id', 'name', 'display_order')
-            ->orderBy('display_order')
+            ->orderBy('id','asc')
             ->get()
             ->map(function ($attribute) {
                 return $this->getAttributeData($attribute->id);
