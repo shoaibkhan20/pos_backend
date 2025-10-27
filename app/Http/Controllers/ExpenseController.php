@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Expense;
+use App\Models\ExpenseAttachment;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+
+class ExpenseController extends Controller
+{
+    /**
+     * Display a listing of the resource.
+     */
+    public function index()
+    {
+        $expenses = Expense::with('type:id,name')
+            ->get(['id', 'name', 'expense_type_id', 'description', 'total_amount', 'date', 'status'])
+            ->map(function ($expense) {
+                return [
+                    'id' => $expense->id,
+                    'name' => $expense->name,
+                    'description' => $expense->description,
+                    'total_amount' => $expense->total_amount,
+                    'date' => $expense->date,
+                    'status' => $expense->status,
+                    'type' => $expense->type ? $expense->type->name : null,
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expenses fetched successfully.',
+            'data' => $expenses,
+            'errors' => null,
+        ]);
+    }
+
+    /**
+     * Store a newly created expense with optional attachments.
+     */
+    public function store(Request $request)
+    {
+        // ✅ Validate request directly
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'expense_type_id' => 'required|exists:expense_types,id',
+            'description' => 'nullable|string',
+            'total_amount' => 'required|numeric|min:0',
+            'date' => 'required|date',
+            'status' => 'required',
+            'attachments.*' => 'file|mimes:jpg,jpeg,png,pdf,docx,xlsx|max:2048', // optional multiple files
+        ]);
+
+        // ✅ Create Expense using validated data
+        $expense = Expense::create($validated);
+
+        // 📎 Handle Attachments (if any)
+        if ($request->hasFile('attachments')) {
+            foreach ($request->file('attachments') as $file) {
+                $path = $file->store('expenses', 'public');
+                $fullUrl = asset('storage/'.$path);
+
+                ExpenseAttachment::create([
+                    'expense_id' => $expense->id,
+                    'file_path' => $fullUrl,
+                ]);
+            }
+        }
+
+        // ✅ Load relationships for clean response
+        $expense->load(['type', 'attachments']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expense added successfully.',
+            'data' => $expense,
+            'errors' => null,
+        ], 201);
+    }
+
+    /**
+     * Display the specified resource.
+     */
+    public function show($id)
+    {
+        $expense = Expense::with([
+            'type:id,name',
+            'attachments:id,expense_id,file_path',
+        ])->findOrFail($id, [
+            'id',
+            'name',
+            'expense_type_id',
+            'description',
+            'total_amount',
+            'date',
+            'status',
+        ]);
+
+        // Transform response: show only type name
+        $data = [
+            'id' => $expense->id,
+            'name' => $expense->name,
+            'description' => $expense->description,
+            'total_amount' => $expense->total_amount,
+            'date' => $expense->date,
+            'status' => $expense->status,
+            'type' => $expense->type ? $expense->type->name : null,
+            'attachments' => $expense->attachments->map(function ($file) {
+                return [
+                    'file_path' => $file->file_path,
+                ];
+            }),
+        ];
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expense details fetched successfully.',
+            'data' => $data,
+        ]);
+    }
+
+    /**
+     * Update an existing expense record and its attachments.
+     */
+    public function update(Request $request, $id)
+    {
+        $expense = Expense::findOrFail($id);
+        // ✅ Validate request directly
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'expense_type_id' => 'sometimes|required|exists:expense_types,id',
+            'description' => 'nullable|string',
+            'total_amount' => 'sometimes|required|numeric|min:0',
+            'date' => 'sometimes|required|date',
+            'status' => 'sometimes|required|in:unpaid,partially_paid,paid',
+            'attachments.*' => 'file|mimes:jpg,jpeg,png,pdf,docx,xlsx|max:2048',
+        ]);
+
+        // ✅ Update the expense with validated fields
+        $expense->update($validated);
+
+        // 📎 If new attachments are uploaded, add them (don’t delete old ones)
+        if ($request->hasFile('attachments')) {
+            foreach ($request->file('attachments') as $file) {
+                $path = $file->store('expenses', 'public');
+                $fullUrl = asset('storage/'.$path);
+
+                ExpenseAttachment::create([
+                    'expense_id' => $expense->id,
+                    'file_path' => $fullUrl,
+                    'file_name' => $file->getClientOriginalName(),
+                ]);
+            }
+        }
+
+        // ✅ Load relationships for clean response
+        $expense->load(['type', 'attachments']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expense updated successfully.',
+            'data' => $expense,
+        ]);
+    }
+
+    /**
+     * Remove the specified expense and its attachments.
+     */
+    public function destroy($id)
+    {
+        $expense = Expense::with('attachments')->findOrFail($id);
+
+        // Delete physical files
+        foreach ($expense->attachments as $attachment) {
+            if (Storage::disk('public')->exists($attachment->file_path)) {
+                Storage::disk('public')->delete($attachment->file_path);
+            }
+        }
+
+        // Delete expense and attachments from DB
+        $expense->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expense deleted successfully.',
+        ]);
+    }
+}

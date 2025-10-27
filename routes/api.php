@@ -5,6 +5,8 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerTypeController;
+use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExpenseTypeController;
 use App\Http\Controllers\ProductBatchController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductTypeController;
@@ -50,18 +52,21 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('product-types', ProductTypeController::class);
     Route::apiResource('units', UnitController::class);
     Route::apiResource('tax-types', TaxTypeController::class);
+    
+    // variations
     Route::apiResource('variations', VariantAttributeController::class);
     Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);
-
 
     //products
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);
-
     //Batches
     Route::apiResource('batches', ProductBatchController::class);
     
-    
+
+    // Expenses
+    Route::apiResource('expenses/types', ExpenseTypeController::class);
+    Route::apiResource('expenses', ExpenseController::class);
 
 });
