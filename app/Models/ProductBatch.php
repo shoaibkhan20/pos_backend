@@ -3,13 +3,14 @@
 namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 /**
  * Class ProductBatch
  * Each variant can have multiple batches.
  */
 class ProductBatch extends Model
 {
-    use HasFactory;
+    use HasFactory,LogsActivity;
     protected $fillable = [
         'variant_id',
         'batch_number',
@@ -24,7 +25,7 @@ class ProductBatch extends Model
     protected $casts = [
         'manufacture_date' => 'date',
         'expiry_date' => 'date',
-        'quantity_available' => 'integer',
+        'quantity' => 'integer',
     ];
     // 🔗 Relationships
     public function variant()

@@ -2610,7 +2610,7 @@ namespace App\Models {
      * @property float|null $base_price
      * @property string|null $rack_number
      * @property string|null $warehouse_location
-     * @property mixed $quantity
+     * @property integer $quantity
      * @property \Illuminate\Support\Carbon|null $expiry_date
      * @property \Illuminate\Support\Carbon|null $manufacture_date
      * @property string $batch_number

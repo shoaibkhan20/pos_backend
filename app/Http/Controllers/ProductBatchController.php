@@ -41,7 +41,6 @@ class ProductBatchController extends Controller
             'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
             'quantity' => 'required|numeric|min:1',
             'remarks' => 'nullable|string|max:500',
-
             // Newly added fields for product_batches
             'warehouse_location' => 'nullable|string|max:100',
             'rack_number' => 'nullable|string|max:100',
@@ -56,7 +55,7 @@ class ProductBatchController extends Controller
             if (! $variantId && isset($validated['product_id'])) {
                 $variant = ProductVariant::where('product_id', $validated['product_id'])->first();
 
-                if (! $variant) {
+                if (!$variant) {
                     $product = Product::find($validated['product_id']);
                     $variant = ProductVariant::create([
                         'product_id' => $product->id,
