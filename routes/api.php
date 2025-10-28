@@ -64,9 +64,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     //Batches
     Route::apiResource('batches', ProductBatchController::class);
     
-
     // Expenses
-    Route::apiResource('expenses/types', ExpenseTypeController::class);
+    Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
 
 });

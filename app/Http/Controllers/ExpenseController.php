@@ -90,7 +90,6 @@ class ExpenseController extends Controller
         ])->findOrFail($id, [
             'id',
             'name',
-            'expense_type_id',
             'description',
             'total_amount',
             'date',
