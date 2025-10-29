@@ -16,6 +16,7 @@ use App\Models\VariantValue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -25,33 +26,91 @@ class ProductController extends Controller
     public function index()
     {
         $products = Product::with([
-            'variants.inventory:id,variant_id,current_stock',
+            'brand:id,name',
+            'category:id,name',
+            'unit:id,name,abbreviation',
+            'type:id,name',
+            'taxType:id,name,rate',
+
+            // Variants (with images and inventory)
+            'variants:id,product_id,variant_value_id,sku,is_active',
+            'variants.value:id,attribute_id,value',
+            'variants.value.attribute:id,name',
+            'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
             'variants.images' => function ($query) {
                 $query->where('is_primary', true)
                     ->select('id', 'variant_id', 'image_url', 'is_primary');
             },
+            // Product-level prices
+            'prices.customerType:id,name,discount_rate',
         ])
-            ->select('id', 'name', 'sku_prefix', 'is_variant_product')
+            ->select([
+                'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
+                'brand_id', 'unit_id', 'description', 'tax_type_id',
+                'applicable_tax', 'is_variant_product', 'barcode',
+            ])
             ->latest()
             ->get()
             ->map(function ($product) {
-                // ✅ Sum total stock across all variants
-                $totalStock = $product->variants->sum(function ($variant) {
-                    return $variant->inventory->current_stock ?? 0;
-                });
-                // ✅ Get first variant’s primary image (if available)
-                $primaryImage = optional(
-                    $product->variants->first()?->images->first()
-                )->image_url ?? null; // fallback
-
-                return [
+                $data = [
                     'id' => $product->id,
                     'name' => $product->name,
-                    'sku_prefix' => $product->sku_prefix,
-                    'quantity' => $totalStock,
-                    'primary_image' => $primaryImage,
+                    'sku' => $product->sku_prefix ?? 'N/A',
+                    'description' => $product->description,
+                    'barcode' => $product->barcode,
                     'is_variant_product' => $product->is_variant_product,
+                    'applicable_tax' => $product->applicable_tax,
+                    'brand' => optional($product->brand)->name,
+                    'category' => optional($product->category)->name,
+                    'unit' => optional($product->unit)->name,
+                    'unit_abbreviation' => optional($product->unit)->abbreviation,
+                    'type' => optional($product->type)->name,
+                    'tax_type' => optional($product->taxType)->name,
+                    'tax_rate' => optional($product->taxType)->rate,
                 ];
+                // ✅ Include product-level prices
+                $data['prices'] = $product->prices->map(fn ($price) => [
+                    'customer_type' => optional($price->customerType)->name,
+                    'discount_rate' => optional($price->customerType)->discount_rate,
+                    'price' => $price->price,
+                    'effective_from' => $price->effective_from,
+                    'effective_to' => $price->effective_to,
+                ]);
+
+                // ✅ Handle variant-based products
+                if ($product->is_variant_product) {
+                    $data['variants'] = $product->variants->map(function ($variant) {
+                        return [
+                            'id' => $variant->id,
+                            'sku' => $variant->sku,
+                            'is_active' => $variant->is_active,
+                            'attribute' => optional(optional($variant->value)->attribute)->name,
+                            'value' => optional($variant->value)->value,
+                            'primary_image' => optional($variant->images->first())->image_url,
+                        ];
+                    });
+
+                    // 🔹 Combine total stock info from all variants
+                    $totalStock = $product->variants->sum(fn ($v) => $v->inventory->current_stock ?? 0);
+                    $data['inventory'] = [
+                        'total_stock' => $totalStock,
+                        'variants_count' => $product->variants->count(),
+                        'low_stock_threshold' => 5, // optional placeholder
+                    ];
+                } else {
+                    // 🔹 For non-variant products
+                    $variant = $product->variants->first();
+                    $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
+                    $data['inventory'] = $variant && $variant->inventory ? [
+                        'current_stock' => $variant->inventory->current_stock,
+                        'low_stock_threshold' => $variant->inventory->low_stock_threshold,
+                        'reorder_level' => $variant->inventory->reorder_level,
+                        'last_restocked' => $variant->inventory->last_restocked,
+                    ] : null;
+                    $data['primary_image'] = optional($variant?->images->first())->image_url;
+                }
+
+                return $data;
             });
 
         return response()->json([
@@ -142,6 +201,7 @@ class ProductController extends Controller
             if (! $name) {
                 return null;
             }
+
             return Unit::firstOrCreate(
                 ['name' => ucfirst(trim($name))],
                 ['abbreviation' => strtoupper(substr($name, 0, 5))]
@@ -169,7 +229,7 @@ class ProductController extends Controller
         // ----------------------------
         $product = Product::create([
             'name' => $validated['name'],
-            'sku_prefix' => $validated['sku_prefix'],
+            'sku_prefix' => $validated['sku_prefix'] ?? null,
             'product_type_id' => $validated['product_type_id'],
             'category_id' => $validated['category_id'],
             'brand_id' => $validated['brand_id'],
@@ -223,10 +283,20 @@ class ProductController extends Controller
         $variations = [];
         if ($validated['is_variant_product']) {
             foreach ($validated['variants'] as $index => $v) {
-                // Fetch the variant value (e.g. "Red", "Blue", "Large")
                 $variantValue = VariantValue::find($v['variant_value_id']);
-                // Generate SKU using product sku_prefix + variant value
-                $autoSku = strtoupper($product->sku_prefix.'-'.Str::slug($variantValue->value, '-'));
+
+                // 🔹 Determine base prefix (product prefix or fallback)
+                $basePrefix = $product->sku_prefix ?? 'PRD';
+
+                // 🔹 Count existing variants for this product
+                $variantCount = ProductVariant::where('product_id', $product->id)->count() + 1;
+                $variantNumber = str_pad($variantCount, 3, '0', STR_PAD_LEFT); // 001, 002, etc.
+
+                // 🔹 Generate SKU: {Prefix}-{VariantValue}-{Number}
+                $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
+                $autoSku = strtoupper("{$basePrefix}-{$variantSlug}-{$variantNumber}");
+
+                // 🔹 Create the variant
                 $variant = ProductVariant::create([
                     'product_id' => $product->id,
                     'variant_value_id' => $v['variant_value_id'],
@@ -273,10 +343,11 @@ class ProductController extends Controller
             }
         } else {
             // Non-variant product
+            $basePrefix = $product->sku_prefix ?? 'PRD'; // fallback to "SKU" if null
             $variant = ProductVariant::create([
                 'product_id' => $product->id,
                 'variant_value_id' => null,
-                'sku' => $product->sku_prefix.'-DEFAULT',
+                'sku' => $basePrefix.'-DEFAULT-001',
                 'is_active' => true,
             ]);
             // Inventory
@@ -322,13 +393,13 @@ class ProductController extends Controller
         DB::commit();
 
         // 🔹 Return response (reusing show)
-        return $this->show($product->id,"Product Created Successfully");
+        return $this->show($product->id, 'Product Created Successfully');
     }
 
     /**
      * Display the specified resource.
      */
-    public function show($id,$message=null)
+    public function show($id, $message = null)
     {
         $product = Product::with([
             // 🔹 Product metadata
@@ -375,7 +446,7 @@ class ProductController extends Controller
         $data = [
             'id' => $product->id,
             'name' => $product->name,
-            'sku_prefix' => $product->sku_prefix,
+            'sku_prefix' => $product->sku_prefix ?? 'N / A',
             'description' => $product->description,
             'barcode' => $product->barcode,
             'is_variant_product' => $product->is_variant_product,
@@ -460,7 +531,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $message?$message:'Product details fetched successfully',
+            'message' => $message ? $message : 'Product details fetched successfully',
             'data' => $data,
             'errors' => null,
         ]);
@@ -477,9 +548,194 @@ class ProductController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Product $product)
+    public function update(Request $request, $id)
     {
-        //
+        $product = Product::findOrFail($id);
+
+        $validated = $request->validate([
+            // Product info only
+            'name' => 'sometimes|string|max:255',
+            'sku_prefix' => [
+                'sometimes', 'nullable', 'string', 'max:100',
+                Rule::unique('products', 'sku_prefix')->ignore($product->id),
+            ],
+            'product_type' => 'sometimes|string',
+            'category_id' => 'sometimes|exists:categories,id',
+            'brand_id' => 'sometimes|nullable|exists:brands,id',
+            'unit' => 'sometimes|nullable|string|max:100',
+            'unit_conversion' => 'sometimes|nullable|array',
+            'unit_conversion.from_unit' => 'required_with:unit_conversion|string|max:100',
+            'unit_conversion.to_unit' => 'required_with:unit_conversion|string|max:100',
+            'unit_conversion.conversion_factor' => 'required_with:unit_conversion|numeric|min:0.0001',
+            'unit_value' => 'sometimes|nullable|string',
+            'tax_type' => 'sometimes|nullable|string',
+            'description' => 'sometimes|nullable|string',
+            'applicable_tax' => 'sometimes|nullable|numeric|min:0',
+            'is_variant_product' => 'sometimes|boolean',
+            'article_number' => 'sometimes|nullable|string|max:100',
+            'book_number' => 'sometimes|nullable|string|max:100',
+            'barcode' => 'sometimes|nullable|string|max:100',
+
+            // Pricing
+            'prices' => 'sometimes|nullable|array',
+            'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
+            'prices.*.price' => 'required_with:prices|numeric|min:0',
+            'prices.*.effective_from' => 'sometimes|nullable|date',
+            'prices.*.effective_to' => 'sometimes|nullable|date|after_or_equal:prices.*.effective_from',
+
+            // Images
+            'images' => 'sometimes|nullable|array',
+            'images.*' => 'sometimes|nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+
+            // Variants
+            'variants' => 'sometimes|array',
+            'variants.*.id' => 'sometimes|nullable|exists:product_variants,id',
+            'variants.*.variant_value_id' => 'required_without:variants.*.id|exists:variant_values,id',
+            'variants.*.is_active' => 'sometimes|boolean',
+        ]);
+
+        DB::beginTransaction();
+
+        /** -----------------------------
+         * ✅ Handle related entities
+         * ----------------------------- */
+        if (! empty($validated['product_type'])) {
+            $type = ProductType::firstOrCreate(
+                ['name' => ucfirst(trim($validated['product_type']))],
+                ['description' => null]
+            );
+            $validated['product_type_id'] = $type->id;
+        }
+        if (! empty($validated['tax_type'])) {
+            $taxType = TaxType::firstOrCreate(
+                ['name' => ucfirst(trim($validated['tax_type']))],
+                ['rate' => 0]
+            );
+            $validated['tax_type_id'] = $taxType->id;
+        }
+        $findOrCreateUnit = function ($name) {
+            if (! $name) {
+                return null;
+            }
+            return Unit::firstOrCreate(
+                ['name' => ucfirst(trim($name))],
+                ['abbreviation' => strtoupper(substr($name, 0, 5))]
+            )->id;
+        };
+
+        $mainUnitId = $product->unit_id;
+        if (! empty($validated['unit_conversion'])) {
+            $fromUnitId = $findOrCreateUnit($validated['unit_conversion']['from_unit']);
+            $toUnitId = $findOrCreateUnit($validated['unit_conversion']['to_unit']);
+            $mainUnitId = $fromUnitId;
+            UnitConversion::updateOrCreate(
+                ['product_id' => $product->id],
+                [
+                    'from_unit_id' => $fromUnitId,
+                    'to_unit_id' => $toUnitId,
+                    'conversion_factor' => $validated['unit_conversion']['conversion_factor'],
+                ]
+            );
+        } elseif (! empty($validated['unit'])) {
+            $mainUnitId = $findOrCreateUnit($validated['unit']);
+        }
+
+        /** -----------------------------
+         * ✅ Update product itself
+         * ----------------------------- */
+        $product->update([
+            'name' => $validated['name'] ?? $product->name,
+            'sku_prefix' => $validated['sku_prefix'] ?? $product->sku_prefix,
+            'product_type_id' => $validated['product_type_id'] ?? $product->product_type_id,
+            'category_id' => $validated['category_id'] ?? $product->category_id,
+            'brand_id' => $validated['brand_id'] ?? $product->brand_id,
+            'unit_id' => $mainUnitId,
+            'unit_value' => $validated['unit_value'] ?? $product->unit_value,
+            'tax_type_id' => $validated['tax_type_id'] ?? $product->tax_type_id,
+            'description' => $validated['description'] ?? $product->description,
+            'applicable_tax' => $validated['applicable_tax'] ?? $product->applicable_tax,
+            'is_variant_product' => $validated['is_variant_product'] ?? $product->is_variant_product,
+            'article_number' => $validated['article_number'] ?? $product->article_number,
+            'book_number' => $validated['book_number'] ?? $product->book_number,
+            'barcode' => $validated['barcode'] ?? $product->barcode,
+        ]);
+
+        /** -----------------------------
+         * ✅ Handle Variants (update or add new)
+         * ----------------------------- */
+        if (! empty($validated['variants'])) {
+            foreach ($validated['variants'] as $v) {
+                if (! empty($v['id'])) {
+                    // 🔹 Update existing variant (only name or active state)
+                    $variant = ProductVariant::find($v['id']);
+                    if ($variant) {
+                        $variant->update([
+                            'variant_value_id' => $v['variant_value_id'] ?? $variant->variant_value_id,
+                            'is_active' => $v['is_active'] ?? $variant->is_active,
+                        ]);
+                    }
+                } else {
+                    // 🔹 Create new variant
+                    $variantValue = VariantValue::find($v['variant_value_id']);
+                    $autoSku = strtoupper(($product->sku_prefix ?? 'PRD').'-'.Str::slug($variantValue->value, '-'));
+
+                    ProductVariant::create([
+                        'product_id' => $product->id,
+                        'variant_value_id' => $v['variant_value_id'],
+                        'sku' => $autoSku,
+                        'is_active' => $v['is_active'] ?? true,
+                    ]);
+                }
+            }
+        }
+
+        /** -----------------------------
+         * ✅ Handle prices
+         * ----------------------------- */
+        if (! empty($validated['prices'])) {
+            foreach ($validated['prices'] as $p) {
+                ProductPrice::updateOrCreate(
+                    [
+                        'product_id' => $product->id,
+                        'customer_type_id' => $p['customer_type_id'],
+                    ],
+                    [
+                        'price' => $p['price'],
+                        'effective_from' => $p['effective_from'] ?? null,
+                        'effective_to' => $p['effective_to'] ?? null,
+                    ]
+                );
+            }
+        }
+
+        /** -----------------------------
+         * ✅ Handle images
+         * ----------------------------- */
+        if ($request->hasFile('images')) {
+            foreach ($request->file('images') as $i => $imageFile) {
+                $path = $imageFile->store('products', 'public');
+                $fullUrl = asset('storage/'.$path);
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'image_url' => $fullUrl,
+                    'display_order' => $i,
+                    'is_primary' => $i === 0,
+                ]);
+            }
+        } elseif (! empty($validated['images'])) {
+            foreach ($validated['images'] as $i => $imagePath) {
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'image_url' => asset($imagePath),
+                    'display_order' => $i,
+                    'is_primary' => $i === 0,
+                ]);
+            }
+        }
+
+        DB::commit();
+
+        return $this->show($product->id, 'Product Updated Successfully');
     }
 
     /**

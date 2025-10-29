@@ -146,7 +146,7 @@ class ExpenseController extends Controller
             'description' => 'nullable|string',
             'total_amount' => 'sometimes|required|numeric|min:0',
             'date' => 'sometimes|required|date',
-            'status' => 'sometimes|required|in:unpaid,partially_paid,paid',
+            'status' => 'sometimes|required',
             'attachments.*' => 'file|mimes:jpg,jpeg,png,pdf,docx,xlsx|max:2048',
         ]);
 

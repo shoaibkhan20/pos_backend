@@ -61,6 +61,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);
+    Route::patch('/products/{id}', [ProductController::class, 'update']);
     //Batches
     Route::apiResource('batches', ProductBatchController::class);
     
