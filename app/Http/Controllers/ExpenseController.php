@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Expense;
 use App\Models\ExpenseAttachment;
+use App\Models\ExpenseType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -44,7 +45,7 @@ class ExpenseController extends Controller
         // ✅ Validate request directly
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'expense_type_id' => 'required|exists:expense_types,id',
+            'expense_type' => 'required|string|max:255', // now string instead of ID
             'description' => 'nullable|string',
             'total_amount' => 'required|numeric|min:0',
             'date' => 'required|date',
@@ -52,8 +53,20 @@ class ExpenseController extends Controller
             'attachments.*' => 'file|mimes:jpg,jpeg,png,pdf,docx,xlsx|max:2048', // optional multiple files
         ]);
 
+        // 🧩 Create or fetch existing expense type
+        $type = ExpenseType::firstOrCreate(
+            ['name' => ucfirst(strtolower($validated['expense_type']))]
+        );
+
         // ✅ Create Expense using validated data
-        $expense = Expense::create($validated);
+        $expense = Expense::create([
+            'name' => $validated['name'],
+            'expense_type_id' => $type->id,
+            'description' => $validated['description'] ?? null,
+            'total_amount' => $validated['total_amount'],
+            'date' => $validated['date'],
+            'status' => $validated['status'],
+        ]);
 
         // 📎 Handle Attachments (if any)
         if ($request->hasFile('attachments')) {
@@ -64,6 +77,7 @@ class ExpenseController extends Controller
                 ExpenseAttachment::create([
                     'expense_id' => $expense->id,
                     'file_path' => $fullUrl,
+                    'file_name' => $file->getClientOriginalName(),
                 ]);
             }
         }

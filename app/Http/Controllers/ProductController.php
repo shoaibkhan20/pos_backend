@@ -39,7 +39,6 @@ class ProductController extends Controller
                 $totalStock = $product->variants->sum(function ($variant) {
                     return $variant->inventory->current_stock ?? 0;
                 });
-
                 // ✅ Get first variant’s primary image (if available)
                 $primaryImage = optional(
                     $product->variants->first()?->images->first()
@@ -79,10 +78,10 @@ class ProductController extends Controller
         $validated = $request->validate([
             // Product fields
             'name' => 'required|string|max:255',
-            'sku_prefix' => 'required|string|max:100|unique:products,sku_prefix',
+            'sku_prefix' => 'nullable|string|max:100|unique:products,sku_prefix',
             'product_type' => 'required',
             'category_id' => 'required|exists:categories,id',
-            'brand_id' => 'required|exists:brands,id',
+            'brand_id' => 'nullable|exists:brands,id',
             // 🔹 Changed unit handling
             'unit' => 'nullable|string|max:100',
             'unit_conversion' => 'nullable|array',
@@ -90,7 +89,7 @@ class ProductController extends Controller
             'unit_conversion.to_unit' => 'required_with:unit_conversion|string|max:100',
             'unit_conversion.conversion_factor' => 'required_with:unit_conversion|numeric|min:0.0001',
             'unit_value' => 'nullable|string',
-            'tax_type' => 'required',
+            'tax_type' => 'nullable',
             'description' => 'nullable|string',
             'applicable_tax' => 'nullable|numeric|min:0',
             'is_variant_product' => 'required|boolean',
@@ -130,8 +129,6 @@ class ProductController extends Controller
         );
         // Now use this type for the product record
         $validated['product_type_id'] = $productType->id;
-
-
         // ✅ Handle Tax type (string only)
         $TaxtypeName = ucfirst(trim($validated['tax_type']));
         $TaxType = TaxType::firstOrCreate(
@@ -140,8 +137,6 @@ class ProductController extends Controller
         );
         // Now use this type for the product record
         $validated['tax_type_id'] = $TaxType->id;
-
-
         // 🔹 Helper: find or create unit by name
         $findOrCreateUnit = function ($name) {
             if (! $name) {
@@ -152,9 +147,9 @@ class ProductController extends Controller
                 ['abbreviation' => strtoupper(substr($name, 0, 5))]
             )->id;
         };
-
         // 🔹 Determine product unit and conversion
         $mainUnitId = null;
+        $toUnitId = null;
         if (! empty($validated['unit_conversion'])) {
             $fromUnitId = $findOrCreateUnit($validated['unit_conversion']['from_unit']);
             $toUnitId = $findOrCreateUnit($validated['unit_conversion']['to_unit']);
@@ -169,7 +164,6 @@ class ProductController extends Controller
                 'errors' => ['unit' => ['Please provide a unit or conversion data.']],
             ], 422);
         }
-
         // ----------------------------
         // CREATE PRODUCT
         // ----------------------------
@@ -189,7 +183,6 @@ class ProductController extends Controller
             'book_number' => $validated['book_number'] ?? null,
             'barcode' => $validated['barcode'] ?? null,
         ]);
-
         // 🔹 If conversion exists, insert it
         if (! empty($validated['unit_conversion'])) {
             UnitConversion::create([
@@ -199,7 +192,6 @@ class ProductController extends Controller
                 'conversion_factor' => $validated['unit_conversion']['conversion_factor'],
             ]);
         }
-
         // 🔹 Continue rest of your logic (unchanged)
         // Prices
         if (! empty($validated['prices'])) {
@@ -213,7 +205,6 @@ class ProductController extends Controller
                 ]);
             }
         }
-
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $i => $imageFile) {
                 $path = $imageFile->store('products', 'public');
@@ -234,17 +225,14 @@ class ProductController extends Controller
             foreach ($validated['variants'] as $index => $v) {
                 // Fetch the variant value (e.g. "Red", "Blue", "Large")
                 $variantValue = VariantValue::find($v['variant_value_id']);
-
                 // Generate SKU using product sku_prefix + variant value
                 $autoSku = strtoupper($product->sku_prefix.'-'.Str::slug($variantValue->value, '-'));
-
                 $variant = ProductVariant::create([
                     'product_id' => $product->id,
                     'variant_value_id' => $v['variant_value_id'],
                     'sku' => $autoSku,
                     'is_active' => true,
                 ]);
-
                 // Inventory
                 Inventory::create([
                     'variant_id' => $variant->id,
@@ -253,7 +241,6 @@ class ProductController extends Controller
                     'reorder_level' => 10,
                     'last_restocked' => now(),
                 ]);
-
                 // Batch
                 // 🔹 Generate Batch Number (B + month + day + counter)
                 $prefix = 'B'.now()->format('md'); // e.g., B1022 (Oct 22)
@@ -270,7 +257,6 @@ class ProductController extends Controller
                     'base_price' => $validated['base_price'] ?? null,
                     'lot_number' => $validated['lot_number'] ?? null,
                 ]);
-
                 // // Variant Images
                 // if ($request->hasFile("variants.$index.images")) {
                 //     foreach ($request->file("variants.$index.images") as $i => $imageFile) {
@@ -301,7 +287,6 @@ class ProductController extends Controller
                 'reorder_level' => 10,
                 'last_restocked' => now(),
             ]);
-
             // Batch
             // 🔹 Generate Batch Number (B + month + day + counter)
             $prefix = 'B'.now()->format('md'); // e.g., B1022 (Oct 22)
@@ -337,13 +322,13 @@ class ProductController extends Controller
         DB::commit();
 
         // 🔹 Return response (reusing show)
-        return $this->show($product->id);
+        return $this->show($product->id,"Product Created Successfully");
     }
 
     /**
      * Display the specified resource.
      */
-    public function show($id)
+    public function show($id,$message=null)
     {
         $product = Product::with([
             // 🔹 Product metadata
@@ -475,7 +460,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Product details fetched successfully',
+            'message' => $message?$message:'Product details fetched successfully',
             'data' => $data,
             'errors' => null,
         ]);
