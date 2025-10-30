@@ -51,8 +51,8 @@ class TaxTypeController extends Controller
     public function update(Request $request, TaxType $taxType)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:tax_types,name,' . $taxType->id,
-            'rate' => 'required|numeric|min:0',
+            'name' => 'sometimes|string|max:255|unique:tax_types,name,' . $taxType->id,
+            'rate' => 'sometimes|numeric|min:0',
         ]);
 
         $taxType->update($validated);

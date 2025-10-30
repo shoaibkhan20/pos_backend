@@ -21,6 +21,8 @@ class Product extends Model
         'brand_id',
         'unit_id',
         'unit_value',
+        'base_unit_name',
+        'base_unit_value',
         'description',
         'tax_type_id',
         'applicable_tax',
@@ -32,7 +34,6 @@ class Product extends Model
 
     protected $casts = [
         'applicable_tax' => 'decimal:2',
-        'base_price' => 'decimal:2',
         'is_variant_product' => 'boolean',
     ];
 

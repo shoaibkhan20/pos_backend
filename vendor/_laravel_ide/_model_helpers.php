@@ -3211,6 +3211,8 @@ namespace App\Models {
      * @property string|null $description
      * @property decimal:2 $applicable_tax
      * @property mixed $tax_type_id
+     * @property float|null $base_unit_value
+     * @property string|null $base_unit_name
      * @property string|null $unit_value
      * @property mixed $unit_id
      * @property mixed $brand_id
@@ -3245,6 +3247,8 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereBrandId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereUnitId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereUnitValue($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereBaseUnitName($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereBaseUnitValue($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereTaxTypeId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereApplicableTax($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereDescription($value)
