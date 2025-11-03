@@ -13,9 +13,8 @@ class ProductTypeSeeder extends Seeder
     public function run(): void
     {
         ProductType::insert([
-            ['name' => 'Physical', 'description' => 'Tangible items stored in inventory'],
-            ['name' => 'Service', 'description' => 'Non-physical, rendered upon purchase'],
-            ['name' => 'Digital', 'description' => 'Downloadable or licensed digital goods'],
+            ['name' => 'Single', 'description' => 'Single items'],
+            ['name' => 'Variable', 'description' => 'multi variant items'],
         ]);
     }
 }

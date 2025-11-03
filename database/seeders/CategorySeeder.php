@@ -14,7 +14,6 @@ class CategorySeeder extends Seeder
         Category::insert([
             ['name' => 'Electronics'],
             ['name' => 'Clothing'],
-            ['name' => 'Accessories'],
             ['name' => 'Groceries'],
         ]);
     }

@@ -11,9 +11,6 @@ class BrandSeeder extends Seeder
     public function run(): void
     {
         Brand::insert([
-            ['name' => 'Apple'],
-            ['name' => 'Samsung'],
-            ['name' => 'Nike'],
             ['name' => 'Nestle'],
         ]);
     }

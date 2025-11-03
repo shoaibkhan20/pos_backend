@@ -16,6 +16,7 @@ class ProductImage extends Model
 
     protected $fillable = [
         'variant_id',
+        'product_id',
         'image_url',
         'display_order',
         'is_primary',

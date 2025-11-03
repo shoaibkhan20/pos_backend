@@ -3209,7 +3209,7 @@ namespace App\Models {
      * @property string|null $book_number
      * @property string|null $article_number
      * @property string|null $description
-     * @property decimal:2 $applicable_tax
+     * @property float $applicable_tax
      * @property mixed $tax_type_id
      * @property float|null $base_unit_value
      * @property string|null $base_unit_name
