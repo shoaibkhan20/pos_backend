@@ -71,10 +71,16 @@ class ProductController extends Controller
                     'type' => optional($product->type)->name,
                     'tax_type' => optional($product->taxType)->name,
                     'tax_rate' => optional($product->taxType)->rate,
-                    // ✅ Primary product-level image
-                    'primary_image' => optional($product->images->firstWhere('is_primary', true))->image_url
-                        ?? optional($product->images->first())->image_url,
+
                 ];
+                $primaryImage = $product->images->firstWhere('is_primary', true)
+    ?? $product->images->first();
+
+                $data['primary_image'] = $primaryImage
+                    ? (Str::startsWith($primaryImage->image_url, ['http://', 'https://'])
+                        ? $primaryImage->image_url
+                        : asset('storage/'.$primaryImage->image_url))
+                    : null;
 
                 // ✅ Include product-level prices
                 $data['prices'] = $product->prices->map(fn ($price) => [
@@ -220,7 +226,6 @@ class ProductController extends Controller
         if (empty($validated['sku_prefix'])) {
             $category = Category::find($validated['category_id']);
             $categoryName = strtoupper(substr($category->name, 0, 4)); // e.g., 'ELEC' from 'Electronics'
-
             // Find the last product in this category
             $lastProduct = Product::where('category_id', $category->id)
                 ->whereNotNull('sku_prefix')
@@ -280,10 +285,10 @@ class ProductController extends Controller
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $i => $imageFile) {
                 $path = $imageFile->store('products', 'public');
-                $fullUrl = asset('storage/'.$path);
+                // $fullUrl = asset('storage/'.$path);
                 ProductImage::create([
                     'product_id' => $product->id,
-                    'image_url' => $fullUrl,
+                    'image_url' => $path,
                     'display_order' => $i,
                     'is_primary' => $i === 0,
                 ]);
@@ -387,9 +392,6 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
-    /**
-     * Display the specified resource.
-     */
     public function show($id, $message = null)
     {
         $product = Product::with([
@@ -447,15 +449,46 @@ class ProductController extends Controller
             // 'effective_to' => $price->effective_to,
         ]);
 
-        // 🔹 Product Images
-        $data['images'] = $product->images->map(fn ($img) => [
-            'image_url' => $img->image_url,
-            'is_primary' => $img->is_primary,
-            'display_order' => $img->display_order,
-        ]);
+        // ============== later use on db refresh ========================
+        // // 🔹 Product Images
+        // $data['images'] = $product->images->map(fn ($img) => [
+        //     'image_url' => asset('storage/'.$img->image_url), // ✅ Full URL
+        //     'is_primary' => $img->is_primary,
+        //     'display_order' => $img->display_order,
+        // ]);
 
-        $data['primary_image'] = optional($product->images->firstWhere('is_primary', true))->image_url
-            ?? optional($product->images->first())->image_url;
+        // // 🔹 Primary Image
+        // $primary = $product->images->firstWhere('is_primary', true)
+        //     ?? $product->images->first();
+        // $data['primary_image'] = $primary
+        //     ? asset('storage/'.$primary->image_url)
+        //     : null;
+        // ===============================================================
+
+        // 🔹 Product Images
+        $data['images'] = $product->images->map(function ($img) {
+            // Check if image_url already starts with http or https
+            $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
+
+            return [
+                'image_url' => $isFullUrl
+                    ? $img->image_url                     // ✅ Already full URL — use as-is
+                    : asset('storage/'.$img->image_url), // ✅ Relative path — prepend asset()
+                'is_primary' => $img->is_primary,
+                'display_order' => $img->display_order,
+            ];
+        });
+        // 🔹 Primary Image
+        $primary = $product->images->firstWhere('is_primary', true)
+            ?? $product->images->first();
+        if ($primary) {
+            $isFullUrl = Str::startsWith($primary->image_url, ['http://', 'https://']);
+            $data['primary_image'] = $isFullUrl
+                ? $primary->image_url
+                : asset('storage/'.$primary->image_url);
+        } else {
+            $data['primary_image'] = null;
+        }
 
         // 🔹 Handle Variants and Batches
         if ($product->is_variant_product) {
@@ -700,10 +733,10 @@ class ProductController extends Controller
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $i => $imageFile) {
                 $path = $imageFile->store('products', 'public');
-                $fullUrl = asset('storage/'.$path);
+                // $fullUrl = asset('storage/'.$path);
                 ProductImage::create([
                     'product_id' => $product->id,
-                    'image_url' => $fullUrl,
+                    'image_url' => $path,
                     'display_order' => $i,
                     'is_primary' => $i === 0,
                 ]);
@@ -729,6 +762,9 @@ class ProductController extends Controller
      */
     public function destroy(Product $product) {}
 
+    /**
+     * Summary of formatResponse
+     */
     private function formatResponse($id, $message = null)
     {
         $product = Product::with([
@@ -772,15 +808,19 @@ class ProductController extends Controller
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
-            // ✅ Product-level images
-            'primary_image' => optional($product->images->firstWhere('is_primary', true))->image_url
-                ?? optional($product->images->first())->image_url,
-            'images' => $product->images->map(fn ($img) => [
-                'url' => $img->image_url,
-                'is_primary' => $img->is_primary,
-                'display_order' => $img->display_order,
-            ]),
+
         ];
+        // ✅ Product-level images
+        $primary = $product->images->firstWhere('is_primary', true)
+            ?? $product->images->first();
+        $data['primary_image'] = $primary
+            ? asset('storage/'.$primary->image_url)
+            : null;
+        $data['images'] = $product->images->map(fn ($img) => [
+            'url' => asset('storage/'.$img->image_url),
+            'is_primary' => $img->is_primary,
+            'display_order' => $img->display_order,
+        ]);
 
         // ✅ Product-level prices
         $data['prices'] = $product->prices->map(fn ($price) => [
