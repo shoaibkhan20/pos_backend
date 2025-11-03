@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductBatch;
@@ -99,14 +100,14 @@ class ProductController extends Controller
                     // 🔹 Combine total stock info from all variants
                     $totalStock = $product->variants->sum(fn ($v) => $v->inventory->current_stock ?? 0);
                     $data['inventory'] = [
-                        'total_stock' => $totalStock,
+                        'current_stock' => $totalStock,
                         'variants_count' => $product->variants->count(),
                         'low_stock_threshold' => 5,
                     ];
                 } else {
                     // 🔹 For non-variant products
                     $variant = $product->variants->first();
-                    $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
+                    // $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
                     $data['inventory'] = $variant && $variant->inventory ? [
                         'current_stock' => $variant->inventory->current_stock,
                         'low_stock_threshold' => $variant->inventory->low_stock_threshold,
@@ -163,16 +164,13 @@ class ProductController extends Controller
             'article_number' => 'nullable|string|max:100',
             'book_number' => 'nullable|string|max:100',
             'barcode' => 'nullable|string|max:100',
-
             // Non-variant specific
             'quantity' => 'nullable|integer|min:0',
-
             // Batch fields
             'warehouse_location' => 'nullable|string|max:100',
             'rack_number' => 'nullable|string|max:100',
             'base_price' => 'nullable|numeric|min:0',
             'lot_number' => 'nullable|string|max:100',
-
             // Pricing
             'prices' => 'nullable|array',
             'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
@@ -185,7 +183,6 @@ class ProductController extends Controller
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
-
             // Images
             'images' => 'nullable|array',
             'images.*' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -217,12 +214,34 @@ class ProductController extends Controller
             );
         }
 
+        // ---------------------------------------------
+        // 🔹 Generate category-based SKU prefix
+        // ---------------------------------------------
+        if (empty($validated['sku_prefix'])) {
+            $category = Category::find($validated['category_id']);
+            $categoryName = strtoupper(substr($category->name, 0, 4)); // e.g., 'ELEC' from 'Electronics'
+
+            // Find the last product in this category
+            $lastProduct = Product::where('category_id', $category->id)
+                ->whereNotNull('sku_prefix')
+                ->orderBy('id', 'desc')
+                ->first();
+            // Extract the numeric part if exists, otherwise start from 1
+            if ($lastProduct && preg_match('/-(\d+)$/', $lastProduct->sku_prefix, $matches)) {
+                $nextNumber = (int) $matches[1] + 1;
+            } else {
+                $nextNumber = 1;
+            }
+            $skuPrefix = $categoryName.'-'.str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+        } else {
+            $skuPrefix = strtoupper(trim($validated['sku_prefix']));
+        }
         // ----------------------------
         // ✅ CREATE PRODUCT
         // ----------------------------
         $product = Product::create([
             'name' => $validated['name'],
-            'sku_prefix' => $validated['sku_prefix'] ?? null,
+            'sku_prefix' => $skuPrefix,
             'product_type_id' => $productType->id,
             'category_id' => $validated['category_id'],
             'brand_id' => $validated['brand_id'] ?? null,
@@ -277,30 +296,15 @@ class ProductController extends Controller
         if ($validated['is_variant_product']) {
             foreach ($validated['variants'] as $index => $v) {
                 $variantValue = VariantValue::find($v['variant_value_id']);
-                $basePrefix = $product->sku_prefix ?? 'P';
-
-                // 🔹 Generate daily SKU sequence: MMDD + count
-                $today = now();
-                $monthDay = $today->format('md'); // e.g., 1030 (Oct 30)
-
-                // Count how many variants were created today (reset daily)
-                $todayCount = ProductVariant::whereDate('created_at', $today->toDateString())->count() + 1;
-                $dailySequence = $monthDay.$todayCount; // e.g., 10301
-
-                // 🔹 Variant value (for readability)
+                $basePrefix = $product->sku_prefix;
                 $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
-
-                // 🔹 Final SKU format: PREFIX-VALUE-MDSEQ → e.g., P-RED-10301
-                $autoSku = strtoupper("{$basePrefix}-{$variantSlug}-{$dailySequence}");
-
-                // 🔹 Create variant
+                $autoSku = "{$basePrefix}-{$variantSlug}";
                 $variant = ProductVariant::create([
                     'product_id' => $product->id,
                     'variant_value_id' => $v['variant_value_id'],
                     'sku' => $autoSku,
                     'is_active' => true,
                 ]);
-
                 // Inventory
                 Inventory::create([
                     'variant_id' => $variant->id,
@@ -309,7 +313,6 @@ class ProductController extends Controller
                     'reorder_level' => 10,
                     'last_restocked' => now(),
                 ]);
-
                 // Batch
                 $prefix = 'B'.now()->format('md');
                 $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
@@ -331,19 +334,18 @@ class ProductController extends Controller
             // ----------------------------
             // 🔹 Non-variant product
             // ----------------------------
-            $basePrefix = $product->sku_prefix ?? 'P';
-
+            $basePrefix = $product->sku_prefix;
             // 🔹 Generate daily SKU sequence (MMDD + sequence)
-            $today = now();
-            $monthDay = $today->format('md'); // e.g., 1030 (Oct 30)
+            // $today = now();
+            // $monthDay = $today->format('md'); // e.g., 1030 (Oct 30)
 
-            // Count how many non-variant products were created today
-            $todayCount = ProductVariant::where('variant_value_id', null)
-                ->whereDate('created_at', $today->toDateString())
-                ->count() + 1;
-            $dailySequence = $monthDay.$todayCount; // e.g., 10301
+            // // Count how many non-variant products were created today
+            // $todayCount = ProductVariant::where('variant_value_id', null)
+            //     ->whereDate('created_at', $today->toDateString())
+            //     ->count() + 1;
+            // $dailySequence = $monthDay.$todayCount; // e.g., 10301
             // 🔹 Final SKU (Example: P-DEFAULT-10301)
-            $autoSku = strtoupper("{$basePrefix}-DEFAULT-{$dailySequence}");
+            $autoSku = strtoupper("{$basePrefix}-DEFAULT");
             // 🔹 Create default variant entry
             $variant = ProductVariant::create([
                 'product_id' => $product->id,
@@ -725,10 +727,7 @@ class ProductController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Product $product)
-    {
-        
-    }
+    public function destroy(Product $product) {}
 
     private function formatResponse($id, $message = null)
     {

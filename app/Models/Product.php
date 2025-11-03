@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 class Product extends Model
 {
     use HasFactory , LogsActivity;
+
     protected $fillable = [
         'name',
         'sku_prefix',
@@ -74,6 +75,13 @@ class Product extends Model
         return $this->hasMany(ProductVariant::class);
     }
 
+    // ✅ Optional shortcut to get single/default variant
+    public function defaultVariant()
+    {
+        return $this->hasOne(ProductVariant::class, 'product_id')
+            ->whereNull('variant_value_id'); // non-variant product has no variant_value_id
+    }
+
     public function logs()
     {
         return $this->morphMany(ActivityLog::class, 'model');
@@ -108,6 +116,6 @@ class Product extends Model
 
     public function images()
     {
-        return $this->hasMany(ProductImage::class,'product_id');
+        return $this->hasMany(ProductImage::class, 'product_id');
     }
 }
