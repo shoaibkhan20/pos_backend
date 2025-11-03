@@ -193,7 +193,6 @@ class AuthController extends Controller
             ], 401);
         }
 
-
         // ✅ Fetch role and permissions
         $role = $user->roles()->first()?->name;
         $permissions = $role ? $user->getPermissionsViaRoles()->pluck('name') : collect();
@@ -251,5 +250,18 @@ class AuthController extends Controller
             ],
             'error' => null,
         ], 200);
+    }
+
+    public function logout(Request $request)
+    {
+        // ✅ Delete only the current access token
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->json([
+            'success'=>true,
+            'message' => 'Logged out successfully',
+            'data'=>null,
+            'errors'=>null
+        ]);
     }
 }
