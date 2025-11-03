@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-
+use \Illuminate\Http\JsonResponse;
 class ProductController extends Controller
 {
     /**
@@ -392,7 +392,7 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show($id, $message = null)
+    public function show($id, $message = null): JsonResponse
     {
         $product = Product::with([
             'brand:id,name',
@@ -445,69 +445,50 @@ class ProductController extends Controller
             'customer_type' => optional($price->customerType)->name,
             'discount_rate' => optional($price->customerType)->discount_rate,
             'price' => $price->price,
-            // 'effective_from' => $price->effective_from,
-            // 'effective_to' => $price->effective_to,
         ]);
-
-        // ============== later use on db refresh ========================
-        // // 🔹 Product Images
-        // $data['images'] = $product->images->map(fn ($img) => [
-        //     'image_url' => asset('storage/'.$img->image_url), // ✅ Full URL
-        //     'is_primary' => $img->is_primary,
-        //     'display_order' => $img->display_order,
-        // ]);
-
-        // // 🔹 Primary Image
-        // $primary = $product->images->firstWhere('is_primary', true)
-        //     ?? $product->images->first();
-        // $data['primary_image'] = $primary
-        //     ? asset('storage/'.$primary->image_url)
-        //     : null;
-        // ===============================================================
 
         // 🔹 Product Images
         $data['images'] = $product->images->map(function ($img) {
-            // Check if image_url already starts with http or https
             $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
 
             return [
-                'image_url' => $isFullUrl
-                    ? $img->image_url                     // ✅ Already full URL — use as-is
-                    : asset('storage/'.$img->image_url), // ✅ Relative path — prepend asset()
+                'image_url' => $isFullUrl ? $img->image_url : asset('storage/'.$img->image_url),
                 'is_primary' => $img->is_primary,
                 'display_order' => $img->display_order,
             ];
         });
-        // 🔹 Primary Image
-        $primary = $product->images->firstWhere('is_primary', true)
-            ?? $product->images->first();
-        if ($primary) {
-            $isFullUrl = Str::startsWith($primary->image_url, ['http://', 'https://']);
-            $data['primary_image'] = $isFullUrl
-                ? $primary->image_url
-                : asset('storage/'.$primary->image_url);
-        } else {
-            $data['primary_image'] = null;
-        }
 
-        // 🔹 Handle Variants and Batches
+        // 🔹 Primary Image
+        $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+        $data['primary_image'] = $primary
+            ? (Str::startsWith($primary->image_url, ['http://', 'https://'])
+                ? $primary->image_url
+                : asset('storage/'.$primary->image_url))
+            : null;
+
+        // ==============================================
+        // 🔹 Unified Variant, Batch, and Inventory Logic
+        // ==============================================
+
         if ($product->is_variant_product) {
+            // 1️⃣ Variants List (no inventory inside)
             $data['variants'] = $product->variants->map(function ($variant) {
-                $variantData = [
+                return [
                     'variant_id' => $variant->id,
                     'sku' => $variant->sku,
                     'is_active' => $variant->is_active,
                     'attribute' => optional(optional($variant->value)->attribute)->name,
                     'variant_value_id' => optional($variant->value)->id,
                     'value' => optional($variant->value)->value,
-                    'inventory' => $variant->inventory ? [
-                        'current_stock' => $variant->inventory->current_stock,
-                        'low_stock_threshold' => $variant->inventory->low_stock_threshold,
-                        'reorder_level' => $variant->inventory->reorder_level,
-                        'last_restocked' => $variant->inventory->last_restocked,
-                    ] : null,
-                    'batches' => $variant->batches ? $variant->batches->map(fn ($batch) => [
+                    'quantity'=>$variant->inventory->current_stock,
+                ];
+            });
+            // 2️⃣ Flatten All Batches
+            $batches = $product->variants->flatMap(function ($variant) {
+                return $variant->batches->map(function ($batch) use ($variant) {
+                    return [
                         'batch_id' => $batch->id,
+                        'variant_id' => $variant->id,
                         'batch_number' => $batch->batch_number,
                         'quantity' => $batch->quantity,
                         'manufacture_date' => $batch->manufacture_date,
@@ -517,58 +498,56 @@ class ProductController extends Controller
                         'base_price' => $batch->base_price,
                         'lot_number' => $batch->lot_number,
                         'created_at' => $batch->created_at,
-                    ]) : [],
-                ];
-
-                // // Debug: Log if batches are empty but should exist
-                // if ($variant->batches && $variant->batches->isEmpty()) {
-                //     Log::info("Variant {$variant->id} has no batches loaded");
-                // }
-
-                return $variantData;
+                    ];
+                });
             });
+            $data['batches'] = $batches->values();
 
-            // 🔹 Add batches summary for variant products
-            $allBatches = $product->variants->flatMap->batches;
-            $data['batches_summary'] = [
-                'total_batches' => $allBatches->count(),
-                'total_quantity' => $allBatches->sum('quantity'),
+            // 3️⃣ Global Inventory Summary (sum of all variant inventories)
+            $inventories = $product->variants->pluck('inventory')->filter();
+            $data['inventory'] = [
+                'total_current_stock' => $inventories->sum('current_stock'),
+                'total_low_stock_threshold' => $inventories->min('low_stock_threshold'),
+                'total_reorder_level' => $inventories->min('reorder_level'),
+                'total_batches' => $batches->count(),
+                'last_restocked' => $inventories
+                    ->pluck('last_restocked')
+                    ->filter()
+                    ->sortDesc()
+                    ->first(),
             ];
-
         } else {
-            // 🔹 For non-variant products
+            // 🔹 Non-variant products (same structure)
             $variant = $product->variants->first();
 
-            $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
-            $data['inventory'] = $variant && $variant->inventory ? [
-                'current_stock' => $variant->inventory->current_stock,
-                'low_stock_threshold' => $variant->inventory->low_stock_threshold,
-                'reorder_level' => $variant->inventory->reorder_level,
-                'last_restocked' => $variant->inventory->last_restocked,
-            ] : null;
+            $data['variants'] = []; // no variants for simple products
+            $batches = $variant && $variant->batches ? $variant->batches : collect();
 
-            // 🔹 Ensure batches are properly loaded for non-variant products
-            $data['batches'] = $variant && $variant->batches
-                ? $variant->batches->map(fn ($batch) => [
-                    'batch_id' => $batch->id,
-                    'batch_number' => $batch->batch_number,
-                    'quantity' => $batch->quantity,
-                    'manufacture_date' => $batch->manufacture_date,
-                    'expiry_date' => $batch->expiry_date,
-                    'warehouse_location' => $batch->warehouse_location,
-                    'rack_number' => $batch->rack_number,
-                    'base_price' => $batch->base_price,
-                    'lot_number' => $batch->lot_number,
-                    'created_at' => $batch->created_at,
-                ])
-                : [];
+            $data['batches'] = $batches->map(fn ($batch) => [
+                'batch_id' => $batch->id,
+                'variant_id' => null,
+                'batch_number' => $batch->batch_number,
+                'quantity' => $batch->quantity,
+                'manufacture_date' => $batch->manufacture_date,
+                'expiry_date' => $batch->expiry_date,
+                'warehouse_location' => $batch->warehouse_location,
+                'rack_number' => $batch->rack_number,
+                'base_price' => $batch->base_price,
+                'lot_number' => $batch->lot_number,
+                'created_at' => $batch->created_at,
+            ]);
 
-            // // Debug logging
-            // if ($variant && ! $variant->relationLoaded('batches')) {
-            //     Log::warning("Batches relationship not loaded for variant {$variant->id}");
-            // }
+            $inventory = $variant?->inventory;
+            $data['inventory'] = [
+                'total_current_stock' => $inventory?->current_stock ?? 0,
+                'total_low_stock_threshold' => $inventory?->low_stock_threshold ?? 0,
+                'total_reorder_level' => $inventory?->reorder_level ?? 0,
+                'total_batches' => $batches->count(),
+                'last_restocked' => $inventory?->last_restocked,
+            ];
         }
 
+        // ✅ Unified Response
         return response()->json([
             'success' => true,
             'message' => $message ?? 'Product details fetched successfully',
