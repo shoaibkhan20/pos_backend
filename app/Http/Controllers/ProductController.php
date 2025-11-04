@@ -294,7 +294,6 @@ class ProductController extends Controller
                 ]);
             }
         }
-
         // ----------------------------
         // ✅ VARIANT HANDLING
         // ----------------------------
@@ -594,27 +593,22 @@ class ProductController extends Controller
             'article_number' => 'sometimes|nullable|string|max:100',
             'book_number' => 'sometimes|nullable|string|max:100',
             'barcode' => 'sometimes|nullable|string|max:100',
-
             // Pricing
             'prices' => 'sometimes|nullable|array',
             'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
             'prices.*.price' => 'required_with:prices|numeric|min:0',
             'prices.*.effective_from' => 'sometimes|nullable|date',
             'prices.*.effective_to' => 'sometimes|nullable|date|after_or_equal:prices.*.effective_from',
-
             // Images
             'images' => 'sometimes|nullable|array',
             'images.*' => 'sometimes|nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-
             // Variants
             'variants' => 'sometimes|array',
             'variants.*.id' => 'sometimes|nullable|exists:product_variants,id',
             'variants.*.variant_value_id' => 'required_without:variants.*.id|exists:variant_values,id',
             'variants.*.is_active' => 'sometimes|boolean',
         ]);
-
         DB::beginTransaction();
-
         /** -----------------------------
          * ✅ Handle related entities
          * ----------------------------- */
@@ -625,7 +619,6 @@ class ProductController extends Controller
             );
             $validated['product_type_id'] = $type->id;
         }
-
         $unit = null;
         // ✅ Normalize and find/create the main unit (always lowercase)
         if (! empty($validated['unit'])) {
@@ -676,7 +669,6 @@ class ProductController extends Controller
                     // 🔹 Create new variant
                     $variantValue = VariantValue::find($v['variant_value_id']);
                     $autoSku = strtoupper(($product->sku_prefix ?? 'PRD').'-'.Str::slug($variantValue->value, '-'));
-
                     ProductVariant::create([
                         'product_id' => $product->id,
                         'variant_value_id' => $v['variant_value_id'],

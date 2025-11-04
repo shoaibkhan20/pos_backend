@@ -18,6 +18,10 @@ class ProductBatchController extends Controller
     public function index()
     {
         //
+        $batches = ProductBatch::all();
+        return response()->json([
+            'data'=>$batches,
+        ]);
     }
 
     /**
