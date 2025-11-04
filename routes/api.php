@@ -53,7 +53,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('product-types', ProductTypeController::class);
     Route::apiResource('units', UnitController::class);
     Route::apiResource('tax-types', TaxTypeController::class);
-    
     // variations
     Route::apiResource('variations', VariantAttributeController::class);
     Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);

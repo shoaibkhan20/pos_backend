@@ -9,15 +9,15 @@ class TaxTypeController extends Controller
 {
     public function index()
     {
-        $taxTypes = TaxType::select('id', 'name')
-            ->orderBy('name')
+        $taxTypes = TaxType::select('id', 'name', 'rate')
+            ->orderBy('id', 'asc')
             ->get();
 
         return response()->json([
             'success' => true,
             'message' => 'Tax types fetched successfully',
             'data' => $taxTypes,
-            'errors' => null
+            'errors' => null,
         ]);
     }
 
@@ -28,40 +28,43 @@ class TaxTypeController extends Controller
             'rate' => 'nullable|numeric|min:0',
         ]);
 
-        $taxType = TaxType::create($validated);
+        $taxType = TaxType::create($validated)->only(['id', 'name', 'rate']);
 
         return response()->json([
             'success' => true,
             'message' => 'Tax type created successfully',
             'data' => $taxType,
-            'errors' => null
+            'errors' => null,
         ], 201);
     }
 
     public function show(TaxType $taxType)
     {
+        $filtered = $taxType->only(['id', 'name', 'rate']);
+
         return response()->json([
             'success' => true,
             'message' => 'Tax type details fetched successfully',
-            'data' => $taxType,
-            'errors' => null
+            'data' => $filtered,
+            'errors' => null,
         ]);
     }
 
     public function update(Request $request, TaxType $taxType)
     {
         $validated = $request->validate([
-            'name' => 'sometimes|string|max:255|unique:tax_types,name,' . $taxType->id,
+            'name' => 'sometimes|string|max:255|unique:tax_types,name,'.$taxType->id,
             'rate' => 'sometimes|numeric|min:0',
         ]);
 
         $taxType->update($validated);
+        $filtered = $taxType->only(['id', 'name', 'rate']);
 
         return response()->json([
             'success' => true,
             'message' => 'Tax type updated successfully',
-            'data' => $taxType,
-            'errors' => null
+            'data' => $filtered,
+            'errors' => null,
         ]);
     }
 
@@ -73,7 +76,7 @@ class TaxTypeController extends Controller
             'success' => true,
             'message' => 'Tax type deleted successfully',
             'data' => null,
-            'errors' => null
+            'errors' => null,
         ]);
     }
 }

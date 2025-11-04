@@ -25,7 +25,7 @@ class SendOtpNotification extends Notification
     public function toMail($notifiable)
     {
         return (new MailMessage)
-            ->subject('🔐 Your OTP Code for Login')
+            ->subject('Your OTP Code for Login : '.$this->otp)
             ->greeting('Hello ' . ($notifiable->name ?? 'User') . ',')
             ->line('Use the OTP code below to complete your sign-in:')
             ->line('')

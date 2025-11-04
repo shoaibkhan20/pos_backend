@@ -13,6 +13,10 @@ class TaxType extends Model
     use HasFactory;
     protected $fillable = ['name', 'rate'];
 
+    protected $casts = [
+        'rate'=>'float'
+    ];
+    
     public function products()
     {
         return $this->hasMany(Product::class);
