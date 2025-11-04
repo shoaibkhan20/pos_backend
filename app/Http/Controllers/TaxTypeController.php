@@ -70,6 +70,17 @@ class TaxTypeController extends Controller
 
     public function destroy(TaxType $taxType)
     {
+        // Check if the tax type is used in any products
+        if ($taxType->products()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete this tax type because it is assigned to one or more products.',
+                'data' => null,
+                'errors' => ['tax_type_in_use' => 'This tax type is currently in use by products.'],
+            ], 409); // 409 Conflict
+        }
+
+        // Proceed to delete if not used
         $taxType->delete();
 
         return response()->json([
