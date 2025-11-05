@@ -77,9 +77,7 @@ class ProductController extends Controller
     ?? $product->images->first();
 
                 $data['primary_image'] = $primaryImage
-                    ? (Str::startsWith($primaryImage->image_url, ['http://', 'https://'])
-                        ? $primaryImage->image_url
-                        : asset('storage/'.$primaryImage->image_url))
+                    ? asset('storage/'.$primaryImage->image_url)
                     : null;
 
                 // ✅ Include product-level prices
@@ -448,10 +446,10 @@ class ProductController extends Controller
 
         // 🔹 Product Images
         $data['images'] = $product->images->map(function ($img) {
-            $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
+            // $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
 
             return [
-                'image_url' => $isFullUrl ? $img->image_url : asset('storage/'.$img->image_url),
+                'image_url' =>asset('storage/'.$img->image_url),
                 'is_primary' => $img->is_primary,
                 'display_order' => $img->display_order,
             ];
@@ -839,5 +837,42 @@ class ProductController extends Controller
             'data' => $data,
             'errors' => null,
         ], 200);
+    }
+
+       public function addImage(Request $request, $productId)
+    {
+        // ✅ Validate input
+        $validated = $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:4096', // 4MB max
+        ]);
+
+        // ✅ Ensure the product exists
+        $product = Product::findOrFail($productId);
+
+        // ✅ Store the image in 'public/products'
+        $filename = time() . '_' . $request->file('image')->getClientOriginalName();
+        $path = $request->file('image')->storeAs('products', $filename, 'public');
+
+        // ✅ Save record to DB
+        $image = ProductImage::create([
+            'product_id' => $product->id,
+            'image_url' => $path,
+            'display_order' => 0,
+            'is_primary' => true,
+        ]);
+
+        // ✅ Return success response
+        return response()->json([
+            'success' => true,
+            'message' => 'Product image added successfully.',
+            'data' => [
+                'id' => $image->id,
+                'product_id' => $image->product_id,
+                'image_url' => asset('storage/' . $image->image_url),
+                'is_primary' => $image->is_primary,
+                'display_order' => $image->display_order,
+            ],
+            'errors' => null,
+        ], 201);
     }
 }

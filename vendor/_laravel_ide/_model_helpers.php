@@ -3564,8 +3564,12 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
+     * @property mixed $supplier_id
+     * @property decimal:2|null $applicable_tax
+     * @property decimal:2|null $selling_price
+     * @property decimal:2|null $purchase_price
      * @property string|null $lot_number
-     * @property float|null $base_price
+     * @property decimal:2|null $base_price
      * @property string|null $rack_number
      * @property string|null $warehouse_location
      * @property integer $quantity
@@ -3587,6 +3591,10 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereRackNumber($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereBasePrice($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereLotNumber($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch wherePurchasePrice($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereSellingPrice($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereApplicableTax($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereSupplierId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch newModelQuery()
