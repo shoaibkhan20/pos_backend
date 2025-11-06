@@ -13,12 +13,13 @@ use App\Models\ProductVariant;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use \Illuminate\Http\JsonResponse;
+
 class ProductController extends Controller
 {
     /**
@@ -97,7 +98,9 @@ class ProductController extends Controller
                             'sku' => $variant->sku,
                             'is_active' => $variant->is_active,
                             'attribute' => optional(optional($variant->value)->attribute)->name,
+                            'attribute_id' => optional(optional($variant->value)->attribute)->id,
                             'value' => optional($variant->value)->value,
+                            'value_id' => optional($variant->value)->id,
                         ];
                     });
 
@@ -144,7 +147,6 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
-        Log::info('Request array:', $request->all());
         $validated = $request->validate([
             // Product fields
             'name' => 'required|string|max:255',
@@ -159,7 +161,7 @@ class ProductController extends Controller
 
             // ✅ Optional base unit
             'base_unit_name' => 'nullable|string|max:100',
-            'base_unit_value' => 'nullable|numeric|min:0.0001',
+            'base_unit_value' => 'nullable|numeric|min:0',
 
             'tax_type_id' => 'nullable|exists:tax_types,id',
             'description' => 'nullable|string',
@@ -191,7 +193,7 @@ class ProductController extends Controller
             'images' => 'nullable|array',
             'images.*' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
-        Log::info('Validated Array:', $validated);
+        // Log::info('Validated Array:', $validated);
 
         DB::beginTransaction();
         // ✅ Product type
@@ -260,7 +262,7 @@ class ProductController extends Controller
             'book_number' => $validated['book_number'] ?? null,
             'barcode' => $validated['barcode'] ?? null,
         ]);
-        Log::info('Created product:', $product->toArray());
+        // Log::info('Created product:', $product->toArray());
 
         // ----------------------------
         // ✅ Prices
@@ -449,7 +451,7 @@ class ProductController extends Controller
             // $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
 
             return [
-                'image_url' =>asset('storage/'.$img->image_url),
+                'image_url' => asset('storage/'.$img->image_url),
                 'is_primary' => $img->is_primary,
                 'display_order' => $img->display_order,
             ];
@@ -477,7 +479,7 @@ class ProductController extends Controller
                     'attribute' => optional(optional($variant->value)->attribute)->name,
                     'variant_value_id' => optional($variant->value)->id,
                     'value' => optional($variant->value)->value,
-                    'quantity'=>$variant->inventory->current_stock,
+                    'quantity' => $variant->inventory->current_stock,
                 ];
             });
             // 2️⃣ Flatten All Batches
@@ -839,7 +841,7 @@ class ProductController extends Controller
         ], 200);
     }
 
-       public function addImage(Request $request, $productId)
+    public function addImage(Request $request, $productId)
     {
         // ✅ Validate input
         $validated = $request->validate([
@@ -850,7 +852,7 @@ class ProductController extends Controller
         $product = Product::findOrFail($productId);
 
         // ✅ Store the image in 'public/products'
-        $filename = time() . '_' . $request->file('image')->getClientOriginalName();
+        $filename = time().'_'.$request->file('image')->getClientOriginalName();
         $path = $request->file('image')->storeAs('products', $filename, 'public');
 
         // ✅ Save record to DB
@@ -868,7 +870,7 @@ class ProductController extends Controller
             'data' => [
                 'id' => $image->id,
                 'product_id' => $image->product_id,
-                'image_url' => asset('storage/' . $image->image_url),
+                'image_url' => asset('storage/'.$image->image_url),
                 'is_primary' => $image->is_primary,
                 'display_order' => $image->display_order,
             ],

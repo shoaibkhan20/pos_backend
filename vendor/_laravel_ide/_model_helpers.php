@@ -3573,6 +3573,10 @@ namespace App\Models {
      * @property string|null $rack_number
      * @property string|null $warehouse_location
      * @property integer $quantity
+     * @property string|null $remarks
+     * @property string $status
+     * @property mixed $received_by
+     * @property \Illuminate\Support\Carbon|null $received_date
      * @property \Illuminate\Support\Carbon|null $expiry_date
      * @property \Illuminate\Support\Carbon|null $manufacture_date
      * @property string $batch_number
@@ -3586,6 +3590,10 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereBatchNumber($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereManufactureDate($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereExpiryDate($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereReceivedDate($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereReceivedBy($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereStatus($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereRemarks($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereWarehouseLocation($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereRackNumber($value)
