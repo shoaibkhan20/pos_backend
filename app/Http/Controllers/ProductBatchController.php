@@ -53,8 +53,8 @@ class ProductBatchController extends Controller
             'selling_price' => 'nullable|numeric|min:0',
             'applicable_tax' => 'nullable|numeric|min:0|max:100',
             'supplier_id' => 'nullable|exists:suppliers,id',
-            'received_date' => 'required|date',
-            'received_by' => 'required|exists:users,id',
+            'received_date' => 'nullable|date',
+            'received_by' => 'nullable|exists:users,id',
             'status' => 'nullable|string',
             'remarks' => 'nullable|string',
             'variants' => 'nullable|array',
@@ -64,7 +64,7 @@ class ProductBatchController extends Controller
 
         $product = Product::findOrFail($validated['product_id']);
         $createdBatches = [];
-
+        $user = $request->user();
         // 🧩 CASE 1: Variants provided
         if (! empty($validated['variants'])) {
             foreach ($validated['variants'] as $v) {
@@ -89,7 +89,7 @@ class ProductBatchController extends Controller
                     'applicable_tax' => $validated['applicable_tax'] ?? null,
                     'supplier_id' => $validated['supplier_id'] ?? null,
                     'received_date' => $validated['received_date'],
-                    'received_by' => $validated['received_by'],
+                    'received_by' => $validated['received_by'] ?? $user->id,
                     'status' => $validated['status'] ?? 'active',
                     'remarks' => $validated['remarks'] ?? null,
                 ]);
@@ -140,27 +140,18 @@ class ProductBatchController extends Controller
     }
 
     /**
-     * 🧠 Variant resolution logic
-     * Handles:
-     *  - existing variant_id
-     *  - or new variant_value string (creates VariantValue + ProductVariant)
+     * 🧠 Variant resolution logic (simplified)
+     * Supports:
+     *  - existing variant_value_id
+     *  - new variant_value (string)
      */
     protected function resolveVariant($product, array $v)
     {
-        // 🔹 CASE 1: Existing variant_id
-        if (! empty($v['variant_id'])) {
-            return ProductVariant::findOrFail($v['variant_id']);
-        }
-        // 🔹 CASE 2: New variant_value (string)
-        if (! empty($v['variant_value'])) {
-            if (empty($v['attribute_id'])) {
-                throw new \Exception('attribute_id is required when adding new variant_value.');
-            }
-            $variantValue = VariantValue::firstOrCreate([
-                'attribute_id' => $v['attribute_id'],
-                'value' => $v['variant_value'],
-            ]);
+        // 🔹 CASE 1: Existing variant_value_id
+        if (! empty($v['variant_value_id'])) {
+            $variantValue = VariantValue::findOrFail($v['variant_value_id']);
 
+            // Find or create ProductVariant for this product + variant value
             return ProductVariant::firstOrCreate(
                 [
                     'product_id' => $product->id,
@@ -173,6 +164,30 @@ class ProductBatchController extends Controller
             );
         }
 
+        // 🔹 CASE 2: New variant_value string
+        if (! empty($v['variant_value'])) {
+            if (empty($v['attribute_id'])) {
+                throw new \Exception('attribute_id is required when creating a new variant_value.');
+            }
+
+            // Create or reuse VariantValue
+            $variantValue = VariantValue::firstOrCreate([
+                'attribute_id' => $v['attribute_id'],
+                'value' => $v['variant_value'],
+            ]);
+
+            // Create ProductVariant for this product
+            return ProductVariant::firstOrCreate(
+                [
+                    'product_id' => $product->id,
+                    'variant_value_id' => $variantValue->id,
+                ],
+                [
+                    'sku' => $product->sku_prefix.'-'.strtoupper(substr($variantValue->value, 0, 3)).rand(100, 999),
+                    'is_active' => true,
+                ]
+            );
+        }
     }
 
     /**

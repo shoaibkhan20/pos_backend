@@ -91,7 +91,6 @@ class VariantAttributeController extends Controller
         if (isset($validated['values'])) {
             // Delete old values and reinsert new ones
             $attribute->values()->delete();
-
             foreach ($validated['values'] as $order => $value) {
                 $attribute->values()->create([
                     'value' => $value,

@@ -477,8 +477,9 @@ class ProductController extends Controller
                     'sku' => $variant->sku,
                     'is_active' => $variant->is_active,
                     'attribute' => optional(optional($variant->value)->attribute)->name,
-                    'variant_value_id' => optional($variant->value)->id,
+                    'attribute_id' => optional(optional($variant->value)->attribute)->id,
                     'value' => optional($variant->value)->value,
+                    'variant_value_id' => optional($variant->value)->id,
                     'quantity' => $variant->inventory->current_stock,
                 ];
             });
