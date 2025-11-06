@@ -7,6 +7,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerTypeController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseTypeController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductBatchController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductTypeController;
@@ -66,7 +67,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     //Batches
     Route::apiResource('batches', ProductBatchController::class);
-    
+
+    //POS
+    Route::get('/pos/products/{customerTypeId}',[PosController::class,'posProducts']);
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
