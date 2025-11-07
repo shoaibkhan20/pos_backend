@@ -29,7 +29,7 @@ class PosController extends Controller
             },
         ])
             ->select('id', 'name', 'category_id', 'brand_id', 'is_variant_product', 'tax_type_id')
-            ->orderBy('id','desc')
+            ->orderBy('id', 'desc')
             ->get();
 
         // ==============================
@@ -47,10 +47,8 @@ class PosController extends Controller
                 'is_variant_product' => $product->is_variant_product,
                 'customer_type_id' => (int) $customerTypeId,
                 'price' => (float) $price,
-                // ✅ Product-level pricing & tax
                 'tax_type' => $tax?->name,
                 'tax_rate' => (float) ($tax?->rate ?? 0),
-
             ];
 
             // 🧩 CASE 1: Non-variant product
@@ -58,35 +56,54 @@ class PosController extends Controller
                 $variant = $product->variants->first();
                 $inventory = $variant?->inventory;
 
+                // ✅ Skip if out of stock
+                if (! $inventory || $inventory->current_stock <= 0) {
+                    return null;
+                }
+
                 $baseData['variants'] = [
                     [
-                        'variant_id' => $variant?->id,
+                        'variant_id' => $variant->id ?? null,
                         'variant_name' => 'Default',
                         'sku' => $variant?->sku,
                         'inventory' => [
-                            'current_stock' => (int) ($inventory?->current_stock ?? 0),
+                            'current_stock' => (int) ($inventory->current_stock ?? 0),
                         ],
                     ],
                 ];
+
                 return $baseData;
             }
 
             // 🧩 CASE 2: Variant-based product
-            $baseData['variants'] = $product->variants->map(function ($variant) {
-                $inventory = $variant?->inventory;
-                return [
-                    'variant_id' => $variant->id,
-                    'attribute' => optional(optional($variant->value)->attribute)->name,
-                    'value' => optional($variant->value)->value,
-                    'sku' => $variant->sku,
-                    'inventory' => [
-                        'current_stock' => (int) ($inventory?->current_stock ?? 0),
-                    ],
-                ];
-            })->values();
+            $inStockVariants = $product->variants
+                ->filter(fn ($variant) => ($variant->inventory?->current_stock ?? 0) > 0)
+                ->map(function ($variant) {
+                    $inventory = $variant->inventory;
+
+                    return [
+                        'variant_id' => $variant->id,
+                        'attribute' => optional(optional($variant->value)->attribute)->name,
+                        'value' => optional($variant->value)->value,
+                        'sku' => $variant->sku,
+                        'inventory' => [
+                            'current_stock' => (int) ($inventory->current_stock ?? 0),
+                        ],
+                    ];
+                })
+                ->values();
+
+            // ✅ Skip product if no variants have stock
+            if ($inStockVariants->isEmpty()) {
+                return null;
+            }
+
+            $baseData['variants'] = $inStockVariants;
 
             return $baseData;
-        });
+        })
+            ->filter() // remove null (out-of-stock) products
+            ->values();
 
         return response()->json([
             'success' => true,
