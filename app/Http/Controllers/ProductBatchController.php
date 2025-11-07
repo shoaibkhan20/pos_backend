@@ -57,6 +57,7 @@ class ProductBatchController extends Controller
             'received_by' => 'nullable|exists:users,id',
             'status' => 'nullable|string',
             'remarks' => 'nullable|string',
+            'attribute_id'=> 'nullable',
             'variants' => 'nullable|array',
         ]);
 
@@ -72,7 +73,7 @@ class ProductBatchController extends Controller
                 $prefix = 'B'.now()->format('md');
                 $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
                 $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
-                $variant = $this->resolveVariant($product, $v);
+                $variant = $this->resolveVariant($product, $v , $validated['attribute_id']);
                 $batch = ProductBatch::create([
                     // 'product_id' => $product->id,
                     'variant_id' => $variant->id,
@@ -145,49 +146,41 @@ class ProductBatchController extends Controller
      *  - existing variant_value_id
      *  - new variant_value (string)
      */
-    protected function resolveVariant($product, array $v)
+    /**
+     * 🧠 Simplified Variant Resolution
+     * - Reads attribute_id from parent request if not in each variant
+     */
+    protected function resolveVariant($product, array $v, ?int $parentAttributeId = null)
     {
-        // 🔹 CASE 1: Existing variant_value_id
-        if (! empty($v['variant_value_id'])) {
-            $variantValue = VariantValue::findOrFail($v['variant_value_id']);
+        // Step 1️⃣ — Determine attribute_id
+        $attributeId = $v['attribute_id'] ?? $parentAttributeId;
 
-            // Find or create ProductVariant for this product + variant value
-            return ProductVariant::firstOrCreate(
-                [
-                    'product_id' => $product->id,
-                    'variant_value_id' => $variantValue->id,
-                ],
-                [
-                    'sku' => $product->sku_prefix.'-'.strtoupper(substr($variantValue->value, 0, 3)).rand(100, 999),
-                    'is_active' => true,
-                ]
-            );
+        if (empty($attributeId) || empty($v['variant_value'])) {
+            throw new \Exception('Both attribute_id and variant_value are required (either in variant or parent).');
         }
 
-        // 🔹 CASE 2: New variant_value string
-        if (! empty($v['variant_value'])) {
-            if (empty($v['attribute_id'])) {
-                throw new \Exception('attribute_id is required when creating a new variant_value.');
-            }
+        // Step 2️⃣ — Find or create the variant value (global)
+        $variantValue = VariantValue::firstOrCreate([
+            'attribute_id' => $attributeId,
+            'value' => $v['variant_value'],
+        ]);
 
-            // Create or reuse VariantValue
-            $variantValue = VariantValue::firstOrCreate([
-                'attribute_id' => $v['attribute_id'],
-                'value' => $v['variant_value'],
+        // Step 3️⃣ — Check if product variant exists
+        $variant = ProductVariant::where('product_id', $product->id)
+            ->where('variant_value_id', $variantValue->id)
+            ->first();
+
+        // Step 4️⃣ — Create new variant if missing
+        if (! $variant) {
+            $variant = ProductVariant::create([
+                'product_id' => $product->id,
+                'variant_value_id' => $variantValue->id,
+                'sku' => $product->sku_prefix.'-'.strtoupper(substr($variantValue->value, 0, 3)).rand(100, 999),
+                'is_active' => true,
             ]);
-
-            // Create ProductVariant for this product
-            return ProductVariant::firstOrCreate(
-                [
-                    'product_id' => $product->id,
-                    'variant_value_id' => $variantValue->id,
-                ],
-                [
-                    'sku' => $product->sku_prefix.'-'.strtoupper(substr($variantValue->value, 0, 3)).rand(100, 999),
-                    'is_active' => true,
-                ]
-            );
         }
+
+        return $variant;
     }
 
     /**
@@ -198,7 +191,6 @@ class ProductBatchController extends Controller
         if ($quantity <= 0) {
             return;
         }
-
         StockMovement::create([
             'variant_id' => $variantId,
             'movement_type' => 'in',

@@ -10,6 +10,7 @@ use App\Models\ProductImage;
 use App\Models\ProductPrice;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
+use App\Models\StockMovement;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
@@ -358,14 +359,6 @@ class ProductController extends Controller
                 'is_active' => true,
             ]);
 
-            Inventory::create([
-                'variant_id' => $variant->id,
-                'current_stock' => $validated['quantity'] ?? 0,
-                'low_stock_threshold' => 5,
-                'reorder_level' => 10,
-                'last_restocked' => now(),
-            ]);
-
             $prefix = 'B'.now()->format('md');
             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
             $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
@@ -418,7 +411,6 @@ class ProductController extends Controller
                 'article_number', 'book_number', 'is_variant_product', 'barcode',
             ])
             ->findOrFail($id);
-
         // 🔹 Base Product Info
         $data = [
             'product_id' => $product->id,
@@ -437,7 +429,6 @@ class ProductController extends Controller
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
         ];
-
         // 🔹 Product Prices
         $data['prices'] = $product->prices->map(fn ($price) => [
             'customer_type_id' => optional($price->customerType)->id,
@@ -445,18 +436,15 @@ class ProductController extends Controller
             'discount_rate' => optional($price->customerType)->discount_rate,
             'price' => $price->price,
         ]);
-
         // 🔹 Product Images
         $data['images'] = $product->images->map(function ($img) {
             // $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
-
             return [
                 'image_url' => asset('storage/'.$img->image_url),
                 'is_primary' => $img->is_primary,
                 'display_order' => $img->display_order,
             ];
         });
-
         // 🔹 Primary Image
         $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
         $data['primary_image'] = $primary
@@ -464,11 +452,9 @@ class ProductController extends Controller
                 ? $primary->image_url
                 : asset('storage/'.$primary->image_url))
             : null;
-
         // ==============================================
         // 🔹 Unified Variant, Batch, and Inventory Logic
         // ==============================================
-
         if ($product->is_variant_product) {
             // 1️⃣ Variants List (no inventory inside)
             $data['variants'] = $product->variants->map(function ($variant) {
@@ -480,7 +466,7 @@ class ProductController extends Controller
                     'attribute_id' => optional(optional($variant->value)->attribute)->id,
                     'value' => optional($variant->value)->value,
                     'variant_value_id' => optional($variant->value)->id,
-                    'quantity' => $variant->inventory->current_stock,
+                    'quantity' => $variant->inventory->current_stock ?? 0,
                 ];
             });
             // 2️⃣ Flatten All Batches
@@ -502,7 +488,6 @@ class ProductController extends Controller
                 });
             });
             $data['batches'] = $batches->values();
-
             // 3️⃣ Global Inventory Summary (sum of all variant inventories)
             $inventories = $product->variants->pluck('inventory')->filter();
             $data['inventory'] = [
@@ -657,6 +642,7 @@ class ProductController extends Controller
          * ----------------------------- */
         if (! empty($validated['variants'])) {
             foreach ($validated['variants'] as $v) {
+                $variant = null;
                 if (! empty($v['id'])) {
                     // 🔹 Update existing variant (only name or active state)
                     $variant = ProductVariant::find($v['id']);
@@ -670,7 +656,7 @@ class ProductController extends Controller
                     // 🔹 Create new variant
                     $variantValue = VariantValue::find($v['variant_value_id']);
                     $autoSku = strtoupper(($product->sku_prefix ?? 'PRD').'-'.Str::slug($variantValue->value, '-'));
-                    ProductVariant::create([
+                    $variant = ProductVariant::create([
                         'product_id' => $product->id,
                         'variant_value_id' => $v['variant_value_id'],
                         'sku' => $autoSku,
