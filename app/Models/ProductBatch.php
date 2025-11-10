@@ -15,7 +15,8 @@ class ProductBatch extends Model
     use HasFactory,LogsActivity;
 
     protected $fillable = [
-        'variant_id',
+        'product_id',
+        'has_variation',
         'batch_number',
         'manufacture_date',
         'expiry_date',
@@ -46,9 +47,20 @@ class ProductBatch extends Model
     ];
 
     // 🔗 Relationships
-    public function variant()
+    // public function variant()
+    // {
+    //     return $this->belongsTo(ProductVariant::class, 'variant_id');
+    // }
+
+    // ProductBatch.php
+    public function product()
     {
-        return $this->belongsTo(ProductVariant::class, 'variant_id');
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    public function Batchvariants()
+    {
+        return $this->hasMany(BatchVariant::class, 'product_batch_id');
     }
 
     // public function stockMovements()

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BatchVariant;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
@@ -10,7 +11,6 @@ use App\Models\ProductImage;
 use App\Models\ProductPrice;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
-use App\Models\StockMovement;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
@@ -73,7 +73,6 @@ class ProductController extends Controller
                     'type' => optional($product->type)->name,
                     'tax_type' => optional($product->taxType)->name,
                     'tax_rate' => optional($product->taxType)->rate,
-
                 ];
                 $primaryImage = $product->images->firstWhere('is_primary', true)
     ?? $product->images->first();
@@ -299,18 +298,22 @@ class ProductController extends Controller
         // ✅ VARIANT HANDLING
         // ----------------------------
         if ($validated['is_variant_product']) {
+            // 🔹 Step 1: Create all product variants first
+            $variants = [];
             foreach ($validated['variants'] as $index => $v) {
                 $variantValue = VariantValue::find($v['variant_value_id']);
                 $basePrefix = $product->sku_prefix;
                 $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
                 $autoSku = "{$basePrefix}-{$variantSlug}";
+
                 $variant = ProductVariant::create([
                     'product_id' => $product->id,
                     'variant_value_id' => $v['variant_value_id'],
                     'sku' => $autoSku,
                     'is_active' => true,
                 ]);
-                // Inventory
+
+                // Create inventory entry
                 Inventory::create([
                     'variant_id' => $variant->id,
                     'current_stock' => $v['quantity'] ?? 0,
@@ -318,54 +321,75 @@ class ProductController extends Controller
                     'reorder_level' => 10,
                     'last_restocked' => now(),
                 ]);
-                // Batch
-                $prefix = 'B'.now()->format('md');
-                $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
-                $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
 
-                ProductBatch::create([
-                    'variant_id' => $variant->id,
-                    'batch_number' => $batchNumber,
-                    'manufacture_date' => null,
-                    'expiry_date' => null,
+                $variants[] = [
+                    'model' => $variant,
                     'quantity' => $v['quantity'] ?? 0,
-                    'warehouse_location' => $validated['warehouse_location'] ?? null,
-                    'rack_number' => $validated['rack_number'] ?? null,
+                ];
+            }
+
+            // 🔹 Step 2: Create ONE ProductBatch for the product
+            $prefix = 'B'.now()->format('md');
+            $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+            $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+
+            $productBatch = ProductBatch::create([
+                'product_id' => $product->id,
+                'batch_number' => $batchNumber,
+                'has_variation' => true, // ✅ important flag
+                'warehouse_location' => $validated['warehouse_location'] ?? null,
+                'rack_number' => $validated['rack_number'] ?? null,
+                'lot_number' => $validated['lot_number'] ?? null,
+                'manufacture_date' => null,
+                'expiry_date' => null,
+                'supplier_id' => null,
+                'received_by' => auth()->id(),
+                'received_date' => now(),
+                'status' => 'active',
+                'remarks' => null,
+            ]);
+
+            // 🔹 Step 3: Create BatchVariant rows for each variant
+            foreach ($variants as $item) {
+                BatchVariant::create([
+                    'product_batch_id' => $productBatch->id,
+                    'variant_id' => $item['model']->id,
+                    'quantity' => $item['quantity'],
                     'base_price' => $validated['base_price'] ?? null,
-                    'lot_number' => $validated['lot_number'] ?? null,
+                    'selling_price' => null,
+                    'applicable_tax' => $validated['applicable_tax'] ?? 0,
                 ]);
             }
+
         } else {
             // ----------------------------
             // 🔹 Non-variant product
             // ----------------------------
             $basePrefix = $product->sku_prefix;
-            // 🔹 Generate daily SKU sequence (MMDD + sequence)
-            // $today = now();
-            // $monthDay = $today->format('md'); // e.g., 1030 (Oct 30)
-
-            // // Count how many non-variant products were created today
-            // $todayCount = ProductVariant::where('variant_value_id', null)
-            //     ->whereDate('created_at', $today->toDateString())
-            //     ->count() + 1;
-            // $dailySequence = $monthDay.$todayCount; // e.g., 10301
-            // 🔹 Final SKU (Example: P-DEFAULT-10301)
             $autoSku = strtoupper("{$basePrefix}-DEFAULT");
-            // 🔹 Create default variant entry
+
+            // Default variant entry (for consistency)
             $variant = ProductVariant::create([
                 'product_id' => $product->id,
                 'variant_value_id' => null,
                 'sku' => $autoSku,
                 'is_active' => true,
             ]);
-
+            Inventory::create([
+                'variant_id' => $variant->id,
+                'current_stock' => $validated['quantity'] ?? 0,
+                'low_stock_threshold' => 5,
+                'reorder_level' => 10,
+                'last_restocked' => now(),
+            ]);
+            // Single batch record for simple product
             $prefix = 'B'.now()->format('md');
             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
             $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
-
             ProductBatch::create([
-                'variant_id' => $variant->id,
+                'product_id' => $product->id,
                 'batch_number' => $batchNumber,
+                'has_variation' => false, // ✅ simple product
                 'manufacture_date' => null,
                 'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
@@ -384,6 +408,8 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
+    //
+
     public function show($id, $message = null): JsonResponse
     {
         $product = Product::with([
@@ -392,17 +418,31 @@ class ProductController extends Controller
             'unit:id,name',
             'type:id,name',
             'taxType:id,name,rate',
+            'prices.customerType:id,name,discount_rate',
+            'images:id,product_id,image_url,is_primary,display_order',
             'variants' => function ($query) {
                 $query->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
                     ->with([
                         'value:id,attribute_id,value',
                         'value.attribute:id,name',
                         'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
-                        'batches:id,variant_id,batch_number,quantity,manufacture_date,expiry_date,warehouse_location,rack_number,base_price,lot_number,created_at',
                     ]);
             },
-            'prices.customerType:id,name,discount_rate',
-            'images:id,product_id,image_url,is_primary,display_order',
+            'batches' => function ($query) {
+                $query->select(
+                    'id', 'product_id', 'batch_number', 'has_variation',
+                    'warehouse_location', 'rack_number', 'lot_number',
+                    'manufacture_date', 'expiry_date', 'created_at',
+                    'quantity', 'base_price'
+                )->with([
+                    'batchVariants' => function ($q) {
+                        $q->select(
+                            'id', 'product_batch_id', 'variant_id',
+                            'quantity', 'base_price'
+                        );
+                    },
+                ]);
+            },
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
@@ -411,7 +451,10 @@ class ProductController extends Controller
                 'article_number', 'book_number', 'is_variant_product', 'barcode',
             ])
             ->findOrFail($id);
-        // 🔹 Base Product Info
+
+        // --------------------------------------
+        // ✅ Product Base Info
+        // --------------------------------------
         $data = [
             'product_id' => $product->id,
             'name' => $product->name,
@@ -429,71 +472,93 @@ class ProductController extends Controller
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
         ];
-        // 🔹 Product Prices
+
+        // 🔹 Prices
         $data['prices'] = $product->prices->map(fn ($price) => [
             'customer_type_id' => optional($price->customerType)->id,
             'customer_type' => optional($price->customerType)->name,
             'discount_rate' => optional($price->customerType)->discount_rate,
             'price' => $price->price,
         ]);
-        // 🔹 Product Images
-        $data['images'] = $product->images->map(function ($img) {
-            // $isFullUrl = Str::startsWith($img->image_url, ['http://', 'https://']);
+
+        // 🔹 Images
+        $data['images'] = $product->images->map(fn ($img) => [
+            'image_url' => asset('storage/'.$img->image_url),
+            'is_primary' => $img->is_primary,
+            'display_order' => $img->display_order,
+        ]);
+        $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+        $data['primary_image'] = $primary ? asset('storage/'.$primary->image_url) : null;
+
+        // =======================================
+        // ✅ Variants (same pattern as before)
+        // =======================================
+        $data['variants'] = $product->variants->map(function ($variant) {
             return [
-                'image_url' => asset('storage/'.$img->image_url),
-                'is_primary' => $img->is_primary,
-                'display_order' => $img->display_order,
+                'variant_id' => $variant->id,
+                'sku' => $variant->sku,
+                'is_active' => $variant->is_active,
+                'attribute' => optional(optional($variant->value)->attribute)->name,
+                'attribute_id' => optional(optional($variant->value)->attribute)->id,
+                'value' => optional($variant->value)->value,
+                'variant_value_id' => optional($variant->value)->id,
+                'quantity' => $variant->inventory->current_stock ?? 0,
             ];
         });
-        // 🔹 Primary Image
-        $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
-        $data['primary_image'] = $primary
-            ? (Str::startsWith($primary->image_url, ['http://', 'https://'])
-                ? $primary->image_url
-                : asset('storage/'.$primary->image_url))
-            : null;
-        // ==============================================
-        // 🔹 Unified Variant, Batch, and Inventory Logic
-        // ==============================================
+
+        // =======================================
+        // ✅ Batches (product-level, old shape)
+        // =======================================
+        $batches = collect();
+
+        foreach ($product->batches as $batch) {
+            if ($batch->has_variation) {
+                // 🔹 Combine all batch variant quantities for this batch
+                $totalQty = $batch->batchVariants->sum('quantity');
+                $avgPrice = $batch->batchVariants->avg('base_price');
+
+                $batches->push([
+                    'batch_id' => $batch->id,
+                    'variant_id' => null, // Not needed now
+                    'batch_number' => $batch->batch_number,
+                    'quantity' => $totalQty ?? 0,
+                    'manufacture_date' => $batch->manufacture_date,
+                    'expiry_date' => $batch->expiry_date,
+                    'warehouse_location' => $batch->warehouse_location,
+                    'rack_number' => $batch->rack_number,
+                    'base_price' => $avgPrice ?? $batch->base_price,
+                    'lot_number' => $batch->lot_number,
+                    'created_at' => $batch->created_at,
+                ]);
+            } else {
+                // 🔹 Non-variant batch as is
+                $batches->push([
+                    'batch_id' => $batch->id,
+                    'variant_id' => null,
+                    'batch_number' => $batch->batch_number,
+                    'quantity' => $batch->quantity ?? 0,
+                    'manufacture_date' => $batch->manufacture_date,
+                    'expiry_date' => $batch->expiry_date,
+                    'warehouse_location' => $batch->warehouse_location,
+                    'rack_number' => $batch->rack_number,
+                    'base_price' => $batch->base_price,
+                    'lot_number' => $batch->lot_number,
+                    'created_at' => $batch->created_at,
+                ]);
+            }
+        }
+
+        $data['batches'] = $batches->values();
+
+        // =======================================
+        // ✅ Inventory Summary (same shape)
+        // =======================================
         if ($product->is_variant_product) {
-            // 1️⃣ Variants List (no inventory inside)
-            $data['variants'] = $product->variants->map(function ($variant) {
-                return [
-                    'variant_id' => $variant->id,
-                    'sku' => $variant->sku,
-                    'is_active' => $variant->is_active,
-                    'attribute' => optional(optional($variant->value)->attribute)->name,
-                    'attribute_id' => optional(optional($variant->value)->attribute)->id,
-                    'value' => optional($variant->value)->value,
-                    'variant_value_id' => optional($variant->value)->id,
-                    'quantity' => $variant->inventory->current_stock ?? 0,
-                ];
-            });
-            // 2️⃣ Flatten All Batches
-            $batches = $product->variants->flatMap(function ($variant) {
-                return $variant->batches->map(function ($batch) use ($variant) {
-                    return [
-                        'batch_id' => $batch->id,
-                        'variant_id' => $variant->id,
-                        'batch_number' => $batch->batch_number,
-                        'quantity' => $batch->quantity,
-                        'manufacture_date' => $batch->manufacture_date,
-                        'expiry_date' => $batch->expiry_date,
-                        'warehouse_location' => $batch->warehouse_location,
-                        'rack_number' => $batch->rack_number,
-                        'base_price' => $batch->base_price,
-                        'lot_number' => $batch->lot_number,
-                        'created_at' => $batch->created_at,
-                    ];
-                });
-            });
-            $data['batches'] = $batches->values();
-            // 3️⃣ Global Inventory Summary (sum of all variant inventories)
             $inventories = $product->variants->pluck('inventory')->filter();
             $data['inventory'] = [
                 'total_current_stock' => $inventories->sum('current_stock'),
-                'total_low_stock_threshold' => $inventories->min('low_stock_threshold'),
-                'total_reorder_level' => $inventories->min('reorder_level'),
+                'total_low_stock_threshold' => $inventories->max('low_stock_threshold'),
+                'total_reorder_level' => $inventories->max('reorder_level'),
                 'total_batches' => $batches->count(),
                 'last_restocked' => $inventories
                     ->pluck('last_restocked')
@@ -502,26 +567,7 @@ class ProductController extends Controller
                     ->first(),
             ];
         } else {
-            // 🔹 Non-variant products (same structure)
             $variant = $product->variants->first();
-
-            $data['variants'] = []; // no variants for simple products
-            $batches = $variant && $variant->batches ? $variant->batches : collect();
-
-            $data['batches'] = $batches->map(fn ($batch) => [
-                'batch_id' => $batch->id,
-                'variant_id' => null,
-                'batch_number' => $batch->batch_number,
-                'quantity' => $batch->quantity,
-                'manufacture_date' => $batch->manufacture_date,
-                'expiry_date' => $batch->expiry_date,
-                'warehouse_location' => $batch->warehouse_location,
-                'rack_number' => $batch->rack_number,
-                'base_price' => $batch->base_price,
-                'lot_number' => $batch->lot_number,
-                'created_at' => $batch->created_at,
-            ]);
-
             $inventory = $variant?->inventory;
             $data['inventory'] = [
                 'total_current_stock' => $inventory?->current_stock ?? 0,

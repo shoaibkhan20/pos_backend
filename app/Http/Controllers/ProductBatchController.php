@@ -64,81 +64,176 @@ class ProductBatchController extends Controller
         DB::beginTransaction();
 
         $product = Product::findOrFail($validated['product_id']);
-        $createdBatches = [];
         $user = $request->user();
-        // 🧩 CASE 1: Variants provided
-        if (! empty($validated['variants'])) {
+
+        // Generate batch number
+        $prefix = 'B'.now()->format('md');
+        $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+        $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+
+        // Determine if batch has variants
+        $hasVariants = ! empty($validated['variants']);
+
+        // Create ProductBatch
+        $batch = ProductBatch::create([
+            'product_id' => $product->id,
+            'has_variation' => $hasVariants,
+            'batch_number' => $validated['batch_number'] ?? $batchNumber,
+            'warehouse_location' => $validated['warehouse_location'] ?? null,
+            'rack_number' => $validated['rack_number'] ?? null,
+            'base_price' => $validated['base_price'] ?? null,
+            'lot_number' => $validated['lot_number'] ?? null,
+            'manufacture_date' => $validated['manufacture_date'] ?? null,
+            'expiry_date' => $validated['expiry_date'] ?? null,
+            'quantity' => $hasVariants ? 0 : ($validated['quantity'] ?? 0), // quantity stored at variant level if has variants
+            'purchase_price' => $validated['purchase_price'] ?? null,
+            'selling_price' => $validated['selling_price'] ?? null,
+            'applicable_tax' => $validated['applicable_tax'] ?? null,
+            'supplier_id' => $validated['supplier_id'] ?? null,
+            'received_date' => $validated['received_date'],
+            'received_by' => $validated['received_by'] ?? $user->id,
+            'status' => $validated['status'] ?? 'active',
+            'remarks' => $validated['remarks'] ?? null,
+            'has_variations' => $hasVariants,
+        ]);
+        $createdVariants = [];
+        $totalQuantity = 0;
+        if ($hasVariants) {
             foreach ($validated['variants'] as $v) {
-                // Batch
-                $prefix = 'B'.now()->format('md');
-                $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
-                $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
                 $variant = $this->resolveVariant($product, $v , $validated['attribute_id']);
-                $batch = ProductBatch::create([
-                    // 'product_id' => $product->id,
+                $batchVariant = $batch->Batchvariants()->create([
                     'variant_id' => $variant->id,
-                    'batch_number' => $validated['batch_number'] ?? $batchNumber,
-                    'warehouse_location' => $validated['warehouse_location'] ?? null,
-                    'rack_number' => $validated['rack_number'] ?? null,
-                    'base_price' => $validated['base_price'] ?? null,
-                    'lot_number' => $validated['lot_number'] ?? null,
-                    'manufacture_date' => $validated['manufacture_date'] ?? null,
-                    'expiry_date' => $validated['expiry_date'] ?? null,
                     'quantity' => $v['quantity'],
-                    'purchase_price' => $validated['purchase_price'] ?? null,
-                    'selling_price' => $validated['selling_price'] ?? null,
-                    'applicable_tax' => $validated['applicable_tax'] ?? null,
-                    'supplier_id' => $validated['supplier_id'] ?? null,
-                    'received_date' => $validated['received_date'],
-                    'received_by' => $validated['received_by'] ?? $user->id,
-                    'status' => $validated['status'] ?? 'active',
-                    'remarks' => $validated['remarks'] ?? null,
+                    'base_price' => $v['base_price'] ?? $validated['base_price'] ?? null,
+                    'selling_price' => $v['selling_price'] ?? $validated['selling_price'] ?? null,
+                    'applicable_tax' => $v['applicable_tax'] ?? $validated['applicable_tax'] ?? null,
                 ]);
-                // Record stock movement (movement_type = 'in')
+                // Record stock movement for each variant
                 $this->recordStockMovement($variant->id, $v['quantity'], $batch->id);
-                $createdBatches[] = $batch;
+                $createdVariants[] = $batchVariant;
+                $totalQuantity += $v['quantity'];
             }
-        }
-        // 🧩 CASE 2: No variants — use default variant
-        else {
+            $batch->update(['quantity' => $totalQuantity]);
+        } else {
+            // Record stock movement for default variant
             $defaultVariant = ProductVariant::where('product_id', $product->id)->first();
-            // Batch
-            $prefix = 'B'.now()->format('md');
-            $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
-            $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
-            $batch = ProductBatch::create([
-                // 'product_id' => $product->id,
-                'variant_id' => $defaultVariant->id,
-                'batch_number' => $validated['batch_number'] ?? $batchNumber,
-                'warehouse_location' => $validated['warehouse_location'] ?? null,
-                'rack_number' => $validated['rack_number'] ?? null,
-                'base_price' => $validated['base_price'] ?? null,
-                'lot_number' => $validated['lot_number'] ?? null,
-                'manufacture_date' => $validated['manufacture_date'] ?? null,
-                'expiry_date' => $validated['expiry_date'] ?? null,
-                'quantity' => $validated['quantity'] ?? 0,
-                'purchase_price' => $validated['purchase_price'] ?? null,
-                'selling_price' => $validated['selling_price'] ?? null,
-                'applicable_tax' => $validated['applicable_tax'] ?? null,
-                'supplier_id' => $validated['supplier_id'] ?? null,
-                'received_date' => $validated['received_date'],
-                'received_by' => $validated['received_by'],
-                'status' => $validated['status'] ?? 'active',
-                'remarks' => $validated['remarks'] ?? null,
-            ]);
             $this->recordStockMovement($defaultVariant->id, $validated['quantity'] ?? 0, $batch->id);
-            $createdBatches[] = $batch;
         }
 
         DB::commit();
 
         return response()->json([
             'success' => true,
-            'message' => 'Batch(es) created successfully',
-            'data' => $createdBatches,
+            'message' => 'Batch created successfully',
+            'data' => [
+                'batch' => $batch,
+                'variants' => $createdVariants,
+            ],
         ], 201);
-
     }
+
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'product_id' => 'required|exists:products,id',
+    //         'batch_number' => 'nullable|unique:product_batches,batch_number',
+    //         'warehouse_location' => 'nullable|string',
+    //         'rack_number' => 'nullable|string',
+    //         'base_price' => 'nullable|numeric',
+    //         'lot_number' => 'nullable|string',
+    //         'manufacture_date' => 'nullable|date',
+    //         'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
+    //         'quantity' => 'nullable|integer|min:0',
+    //         'purchase_price' => 'nullable|numeric|min:0',
+    //         'selling_price' => 'nullable|numeric|min:0',
+    //         'applicable_tax' => 'nullable|numeric|min:0|max:100',
+    //         'supplier_id' => 'nullable|exists:suppliers,id',
+    //         'received_date' => 'nullable|date',
+    //         'received_by' => 'nullable|exists:users,id',
+    //         'status' => 'nullable|string',
+    //         'remarks' => 'nullable|string',
+    //         'attribute_id'=> 'nullable',
+    //         'variants' => 'nullable|array',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     $product = Product::findOrFail($validated['product_id']);
+    //     $createdBatches = [];
+    //     $user = $request->user();
+    //     // 🧩 CASE 1: Variants provided
+    //     if (! empty($validated['variants'])) {
+    //         foreach ($validated['variants'] as $v) {
+    //             // Batch
+    //             $prefix = 'B'.now()->format('md');
+    //             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+    //             $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+    //             $variant = $this->resolveVariant($product, $v , $validated['attribute_id']);
+    //             $batch = ProductBatch::create([
+    //                 // 'product_id' => $product->id,
+    //                 'variant_id' => $variant->id,
+    //                 'batch_number' => $validated['batch_number'] ?? $batchNumber,
+    //                 'warehouse_location' => $validated['warehouse_location'] ?? null,
+    //                 'rack_number' => $validated['rack_number'] ?? null,
+    //                 'base_price' => $validated['base_price'] ?? null,
+    //                 'lot_number' => $validated['lot_number'] ?? null,
+    //                 'manufacture_date' => $validated['manufacture_date'] ?? null,
+    //                 'expiry_date' => $validated['expiry_date'] ?? null,
+    //                 'quantity' => $v['quantity'],
+    //                 'purchase_price' => $validated['purchase_price'] ?? null,
+    //                 'selling_price' => $validated['selling_price'] ?? null,
+    //                 'applicable_tax' => $validated['applicable_tax'] ?? null,
+    //                 'supplier_id' => $validated['supplier_id'] ?? null,
+    //                 'received_date' => $validated['received_date'],
+    //                 'received_by' => $validated['received_by'] ?? $user->id,
+    //                 'status' => $validated['status'] ?? 'active',
+    //                 'remarks' => $validated['remarks'] ?? null,
+    //             ]);
+    //             // Record stock movement (movement_type = 'in')
+    //             $this->recordStockMovement($variant->id, $v['quantity'], $batch->id);
+    //             $createdBatches[] = $batch;
+    //         }
+    //     }
+    //     // 🧩 CASE 2: No variants — use default variant
+    //     else {
+    //         $defaultVariant = ProductVariant::where('product_id', $product->id)->first();
+    //         // Batch
+    //         $prefix = 'B'.now()->format('md');
+    //         $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+    //         $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+    //         $batch = ProductBatch::create([
+    //             // 'product_id' => $product->id,
+    //             'variant_id' => $defaultVariant->id,
+    //             'batch_number' => $validated['batch_number'] ?? $batchNumber,
+    //             'warehouse_location' => $validated['warehouse_location'] ?? null,
+    //             'rack_number' => $validated['rack_number'] ?? null,
+    //             'base_price' => $validated['base_price'] ?? null,
+    //             'lot_number' => $validated['lot_number'] ?? null,
+    //             'manufacture_date' => $validated['manufacture_date'] ?? null,
+    //             'expiry_date' => $validated['expiry_date'] ?? null,
+    //             'quantity' => $validated['quantity'] ?? 0,
+    //             'purchase_price' => $validated['purchase_price'] ?? null,
+    //             'selling_price' => $validated['selling_price'] ?? null,
+    //             'applicable_tax' => $validated['applicable_tax'] ?? null,
+    //             'supplier_id' => $validated['supplier_id'] ?? null,
+    //             'received_date' => $validated['received_date'],
+    //             'received_by' => $validated['received_by'],
+    //             'status' => $validated['status'] ?? 'active',
+    //             'remarks' => $validated['remarks'] ?? null,
+    //         ]);
+    //         $this->recordStockMovement($defaultVariant->id, $validated['quantity'] ?? 0, $batch->id);
+    //         $createdBatches[] = $batch;
+    //     }
+
+    //     DB::commit();
+
+    //     return response()->json([
+    //         'success' => true,
+    //         'message' => 'Batch(es) created successfully',
+    //         'data' => $createdBatches,
+    //     ], 201);
+
+    // }
 
     /**
      * 🧠 Variant resolution logic (simplified)
@@ -153,7 +248,7 @@ class ProductBatchController extends Controller
     protected function resolveVariant($product, array $v, ?int $parentAttributeId = null)
     {
         // Step 1️⃣ — Determine attribute_id
-        $attributeId = $v['attribute_id'] ?? $parentAttributeId;
+        $attributeId = $parentAttributeId;
 
         if (empty($attributeId) || empty($v['variant_value'])) {
             throw new \Exception('Both attribute_id and variant_value are required (either in variant or parent).');

@@ -99,7 +99,7 @@ class Product extends Model
 
     public function batches()
     {
-        return $this->hasManyThrough(ProductBatch::class, ProductVariant::class, 'product_id', 'variant_id');
+        return $this->hasMany(ProductBatch::class, 'product_id');
     }
 
     // public function images()

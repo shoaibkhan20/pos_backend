@@ -13,11 +13,12 @@ return new class extends Migration
     {
         Schema::create('product_batches', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('product_variants')->cascadeOnDelete();
+            // $table->foreignId('variant_id')->constrained('product_variants')->cascadeOnDelete();
+            $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
             $table->string('batch_number')->unique();
             $table->date('manufacture_date')->nullable();
             $table->date('expiry_date')->nullable();
-            // $table->decimal('purchase_price', 10, 2)->default(0);s
+            // $table->decimal('purchase_price', 10, 2)->default(0);
             $table->integer('quantity')->default(0);
             $table->timestamps();
         });
