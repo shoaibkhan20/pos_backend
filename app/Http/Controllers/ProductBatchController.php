@@ -290,7 +290,7 @@ class ProductBatchController extends Controller
             'variant_id' => $variantId,
             'movement_type' => 'in',
             'quantity' => $quantity,
-            'reference_type' => 'ProductBatch',
+            'reference_type' => ProductBatch::class,
             'reference_id' => $batchId,
         ]);
     }

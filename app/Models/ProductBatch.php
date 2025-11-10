@@ -63,10 +63,12 @@ class ProductBatch extends Model
         return $this->hasMany(BatchVariant::class, 'product_batch_id');
     }
 
-    // public function stockMovements()
-    // {
-    //     return $this->hasMany(StockMovement::class, 'batch_id');
-    // }
+
+    public function stockMovements()
+    {
+        return $this->morphMany(StockMovement::class, 'reference');
+    }
+
     public function prices()
     {
         return $this->hasMany(ProductPrice::class, 'batch_id');

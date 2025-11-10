@@ -2,19 +2,20 @@
 
 namespace App\Models;
 
-use App\Traits\LogsActivity;
+// use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class StockMovement extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory;
 
     protected $fillable = [
         'variant_id',
         'movement_type',   // 'in', 'out', 'adjustment'
         'quantity',
         'reference_type',
+        'reference_id',
     ];
 
     protected $casts = [
@@ -30,10 +31,15 @@ class StockMovement extends Model
         return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
-    public function logs()
+    public function reference()
     {
-        return $this->morphMany(ActivityLog::class, 'model');
+        return $this->morphTo();
     }
+
+    // public function logs()
+    // {
+    //     return $this->morphMany(ActivityLog::class, 'model');
+    // }
 
     /**
      * 🚀 Boot Method – Automate Inventory Sync

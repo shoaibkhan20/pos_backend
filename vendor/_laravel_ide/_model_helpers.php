@@ -3909,6 +3909,8 @@ namespace App\Models {
      * @property-read \App\Models\Product $product
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\BatchVariant> $Batchvariants
      * @property-read int|null $Batchvariants_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\StockMovement> $stockMovements
+     * @property-read int|null $stockMovements_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductPrice> $prices
      * @property-read int|null $prices_count
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereId($value)
@@ -5517,19 +5519,20 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
+     * @property mixed $reference_id
      * @property string|null $reference_type
      * @property integer $quantity
      * @property string $movement_type
      * @property mixed $variant_id
      * @property int $id
      * @property-read \App\Models\ProductVariant $variant
-     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ActivityLog> $logs
-     * @property-read int|null $logs_count
+     * @property-read \App\Models\StockMovement $reference
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereVariantId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereMovementType($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereReferenceType($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereReferenceId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockMovement>|StockMovement newModelQuery()
