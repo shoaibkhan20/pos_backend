@@ -44,7 +44,7 @@ class PosController extends Controller
         $categoryName = $request->query('category');
         $categoryId = null;
 
-        if ($categoryName) {
+        if ($categoryName && strtolower($categoryName) !== 'all') {
             $category = Category::where('name', 'like', $categoryName)->first();
             if (! $category) {
                 return response()->json([
