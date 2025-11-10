@@ -2,16 +2,64 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CustomerType;
 use App\Models\Product;
+use App\Models\Category;
+use Illuminate\Http\Request;
 
 class PosController extends Controller
 {
     /**
      * Display product list for POS (with customer-type-based pricing).
      */
-    public function posProducts($customerTypeId)
+    public function posProducts(Request $request)
     {
-        $products = Product::with([
+        // =============================
+        // 🧩 Step 1: Customer type lookup
+        // =============================
+        $typeSlug = $request->query('customer_type');
+        if (! $typeSlug) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Missing customer_type query parameter.',
+                'data' => null,
+            ], 400);
+        }
+
+        $customerType = CustomerType::where('name', 'like', $typeSlug)->first();
+
+        if (! $customerType) {
+            return response()->json([
+                'success' => false,
+                'message' => "Customer type '{$typeSlug}' not found.",
+                'data' => null,
+            ], 404);
+        }
+
+        $customerTypeId = $customerType->id;
+
+        // =============================
+        // 🧩 Step 2: Optional category filter
+        // =============================
+        $categoryName = $request->query('category');
+        $categoryId = null;
+
+        if ($categoryName) {
+            $category = Category::where('name', 'like', $categoryName)->first();
+            if (! $category) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Category '{$categoryName}' not found.",
+                    'data' => [],
+                ], 404);
+            }
+            $categoryId = $category->id;
+        }
+
+        // =============================
+        // 🧩 Step 3: Fetch products
+        // =============================
+        $productsQuery = Product::with([
             'category:id,name',
             'brand:id,name',
             'taxType:id,name,rate',
@@ -28,13 +76,17 @@ class PosController extends Controller
                     ->select('id', 'product_id', 'customer_type_id', 'price');
             },
         ])
-            ->select('id', 'name', 'category_id', 'brand_id', 'is_variant_product', 'tax_type_id')
-            ->orderBy('id', 'desc')
-            ->get();
+            ->select('id', 'name', 'category_id', 'brand_id', 'is_variant_product', 'tax_type_id');
 
-        // ==============================
-        // 🧩 Transform for POS Listing
-        // ==============================
+        if ($categoryId) {
+            $productsQuery->where('category_id', $categoryId);
+        }
+
+        $products = $productsQuery->orderBy('id', 'desc')->get();
+
+        // =============================
+        // 🧩 Step 4: Transform response
+        // =============================
         $formatted = $products->map(function ($product) use ($customerTypeId) {
             $tax = $product->taxType;
             $price = optional($product->prices->first())->price ?? 0;
@@ -56,7 +108,6 @@ class PosController extends Controller
                 $variant = $product->variants->first();
                 $inventory = $variant?->inventory;
 
-                // ✅ Skip if out of stock
                 if (! $inventory || $inventory->current_stock <= 0) {
                     return null;
                 }
@@ -77,7 +128,10 @@ class PosController extends Controller
 
             // 🧩 CASE 2: Variant-based product
             $inStockVariants = $product->variants
-                ->filter(fn ($variant) => ($variant->inventory?->current_stock ?? 0) > 0)
+                ->filter(fn ($variant) => $variant->is_active &&
+                    $variant->variant_value_id !== null &&
+                    ($variant->inventory?->current_stock ?? 0) > 0
+                )
                 ->map(function ($variant) {
                     $inventory = $variant->inventory;
 
@@ -87,13 +141,12 @@ class PosController extends Controller
                         'value' => optional($variant->value)->value,
                         'sku' => $variant->sku,
                         'inventory' => [
-                            'current_stock' => (int) ($inventory->current_stock ?? 0),
+                            'current_stock' => (int) ($inventory?->current_stock ?? 0),
                         ],
                     ];
                 })
                 ->values();
 
-            // ✅ Skip product if no variants have stock
             if ($inStockVariants->isEmpty()) {
                 return null;
             }
@@ -102,9 +155,12 @@ class PosController extends Controller
 
             return $baseData;
         })
-            ->filter() // remove null (out-of-stock) products
+            ->filter()
             ->values();
 
+        // =============================
+        // 🧩 Step 5: Response
+        // =============================
         return response()->json([
             'success' => true,
             'message' => 'Products fetched successfully',
