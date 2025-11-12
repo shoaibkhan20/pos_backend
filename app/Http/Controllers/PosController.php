@@ -63,6 +63,7 @@ class PosController extends Controller
         $productsQuery = Product::with([
             'category:id,name',
             'brand:id,name',
+            'unit:id,name',
             'taxType:id,name,rate',
             'images:id,product_id,image_url,is_primary,display_order',
             'variants' => function ($q) {
@@ -80,12 +81,10 @@ class PosController extends Controller
                     ->select('id', 'product_id', 'customer_type_id', 'price');
             },
         ])
-            ->select('id', 'name', 'category_id', 'brand_id', 'is_variant_product', 'tax_type_id');
-
+            ->select('id', 'name', 'category_id', 'brand_id','unit_id','base_unit_value','base_unit_name','is_variant_product', 'tax_type_id');
         if ($categoryId) {
             $productsQuery->where('category_id', $categoryId);
         }
-
         $products = $productsQuery->orderBy('id', 'desc')->get();
 
         // =============================
@@ -110,8 +109,13 @@ class PosController extends Controller
                 'price' => (float) $price,
                 'tax_type' => $tax?->name,
                 'tax_rate' => (float) ($tax?->rate ?? 0),
+                'unit'=> optional($product->unit)->name,
+                'base_unit'=>$product->base_unit_name ?? null,
+                'base_unit_value'=>$product->base_unit_value ?? null,
+                'has_baseUnit' => !empty($product->base_unit_value)
             ];
-
+            
+            
             $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
             $baseData['image_url'] = $primary ? asset('storage/'.$primary->image_url) : null;
 
@@ -119,11 +123,9 @@ class PosController extends Controller
             if (! $product->is_variant_product) {
                 $variant = $product->variants->first();
                 $inventory = $variant?->inventory;
-
                 if (! $inventory || $inventory->current_stock <= 0) {
                     return null;
                 }
-
                 $baseData['variants'] = [
                     [
                         'variant_id' => $variant->id ?? null,
