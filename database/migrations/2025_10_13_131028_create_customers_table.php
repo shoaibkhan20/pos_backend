@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('customer_type_id');
             $table->string('name');
-            $table->string('phone');
+            $table->string('phone')->nullable()->unique();
             $table->string('email')->nullable();
             $table->text('address')->nullable();
             $table->string('ntn')->nullable();

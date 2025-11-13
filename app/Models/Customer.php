@@ -28,20 +28,23 @@ class Customer extends Model
         return $this->morphMany(ActivityLog::class, 'model');
     }
 
-    public function saleCustomers()
-    {
-        return $this->hasMany(SaleCustomer::class);
-    }
-
+    // public function saleCustomers()
+    // {
+    //     return $this->hasMany(SaleCustomer::class);
+    // }
     public function sales()
     {
-        return $this->hasManyThrough(
-            Sale::class,
-            SaleCustomer::class,
-            'customer_id', // FK on sale_customers
-            'id',           // FK on sales
-            'id',           // local key on customers
-            'sale_id'       // local key on sale_customers
-        );
+        return $this->hasMany(Sale::class, 'customer_id');
     }
+    // public function sales()
+    // {
+    //     return $this->hasManyThrough(
+    //         Sale::class,
+    //         SaleCustomer::class,
+    //         'customer_id', // FK on sale_customers
+    //         'id',           // FK on sales
+    //         'id',           // local key on customers
+    //         'sale_id'       // local key on sale_customers
+    //     );
+    // }
 }

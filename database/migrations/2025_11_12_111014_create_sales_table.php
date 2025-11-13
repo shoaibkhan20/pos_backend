@@ -10,7 +10,8 @@ return new class extends Migration
     {
         Schema::create('sales', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete(); // cashier or POS user
+            $table->foreignId('customer_id')->constrained('customers')->nullOnDelete(); // customer
+            $table->foreignId('user_id')->constrained('users')->nullOnDelete(); // cashier or POS user
             $table->decimal('total_amount', 15, 2)->default(0);
             $table->decimal('discount_amount', 15, 2)->default(0);
             $table->decimal('tax_amount', 15, 2)->default(0);
