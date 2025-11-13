@@ -252,11 +252,10 @@ class PosController extends Controller
             // Step 4: Process Sale Items
             // =============================
             foreach ($validated['items'] as $item) {
-                if (! empty($item['variant_id'])) {
-                    $variant = ProductVariant::with('inventory')->find($item['variant_id']);
+                if ($item['is_variant']) {
+                    $variant = ProductVariant::with('inventory')->find($item['id']);
                     if (! $variant) {
                         DB::rollBack();
-
                         return response()->json([
                             'success' => false,
                             'message' => "Variant ID {$item['variant_id']} not found.",
@@ -266,16 +265,15 @@ class PosController extends Controller
                             ],
                         ], 400);
                     }
-                } elseif (! empty($item['product_id'])) {
+                } elseif (!$item['is_variant']) {
                     $variant = ProductVariant::with('inventory')
-                        ->where('product_id', $item['product_id'])
+                        ->where('product_id', $item['id'])
                         ->first();
                     if (! $variant) {
                         DB::rollBack();
-
                         return response()->json([
                             'success' => false,
-                            'message' => "No variant found for product ID {$item['product_id']}.",
+                            'message' => "No Product found for product ID {$item['id']}.",
                             'data' => null,
                             'errors' => [
                                 'Not Found' => 'Product not found',
@@ -284,7 +282,6 @@ class PosController extends Controller
                     }
                 } else {
                     DB::rollBack();
-
                     return response()->json([
                         'success' => false,
                         'message' => 'Either variant_id or product_id must be provided.',
@@ -344,6 +341,7 @@ class PosController extends Controller
             // =============================
             // Step 6: Record Payments
             // =============================
+            $paymentMethods = [];
             foreach ($validated['payments'] as $payment) {
                 SalePayment::create([
                     'sale_id' => $sale->id,
@@ -354,8 +352,14 @@ class PosController extends Controller
                     'received_by' => auth()->id(),
                     'payment_date' => now(),
                 ]);
+                $paymentMethods[] = $payment['method'];
             }
-
+            // =============================
+            // Step 7: Update Sale Payment Method Dynamically
+            // =============================
+            $uniqueMethods = array_unique($paymentMethods);
+            $finalMethod = count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple';
+            $sale->update(['payment_method' => $finalMethod]);
             DB::commit();
 
             // =============================
