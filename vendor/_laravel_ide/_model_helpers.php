@@ -5835,6 +5835,7 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
+     * @property mixed $status
      * @property mixed $payment_method
      * @property string $sale_date
      * @property float $grand_total
@@ -5859,6 +5860,7 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereGrandTotal($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereSaleDate($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale wherePaymentMethod($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereStatus($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale newModelQuery()

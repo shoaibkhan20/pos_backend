@@ -17,7 +17,8 @@ return new class extends Migration
             $table->decimal('tax_amount', 15, 2)->default(0);
             $table->decimal('grand_total', 15, 2)->default(0);
             $table->dateTime('sale_date')->default(now());
-            $table->enum('payment_method', ['cash', 'card', 'credit', 'multiple'])->default('cash');
+            $table->enum('payment_method', ['cash', 'card', 'credit', 'multiple','none'])->default('none');
+            $table->enum('status', ['unpaid', 'partial', 'paid'])->default('unpaid');
             $table->timestamps();
         });
     }

@@ -13,7 +13,8 @@ class Sale extends Model
         "tax_amount",
         "grand_total",
         "sale_date",
-        "payment_method"
+        "payment_method",
+        "status"
     ];
     public function items()
     {

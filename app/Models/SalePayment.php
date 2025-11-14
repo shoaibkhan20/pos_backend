@@ -12,7 +12,7 @@ class SalePayment extends Model
         "amount",
         "card_type",
         "reference_number",
-        "recieved_by",
+        "received_by",
         "payment_date"
     ];
     public function sale()

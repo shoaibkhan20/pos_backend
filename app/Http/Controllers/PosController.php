@@ -200,13 +200,12 @@ class PosController extends Controller
         $validated = $request->validate([
             'customer_id' => 'nullable|exists:customers,id',
             'items' => 'required|array|min:1', // Each item: variant_id, quantity, price, total_price, tax
-            'payments' => 'required|array|min:1', // Each payment: method, amount, optional card_type/reference_number
+            'payments' => 'nullable|array|min:1', // Each payment: method, amount, optional card_type/reference_number
         ]);
 
         DB::beginTransaction();
 
         try {
-
             // 🔹 Fetch customer_type_id by name
             // $type = CustomerType::where('name', $validated['new_customer']['type_name'])->first();
             // if (!empty($validated['new_customer'])) {
@@ -219,7 +218,6 @@ class PosController extends Controller
             //         'ntn' => $validated['new_customer']['ntn'] ?? null,
             //     ]);
             // }
-
             // =============================
             // Step 2: Create Sale
             // =============================
@@ -231,11 +229,12 @@ class PosController extends Controller
                 'discount_amount' => 0,
                 'tax_amount' => 0,
                 'grand_total' => 0,
-                'payment_method' => 'multiple',
+                'payment_method' => 'none',
+                'status' => 'unpaid',
             ]);
 
             $totalAmount = 0;
-            $totalTax = 0;
+            // $totalTax = 0;
 
             // =============================
             // Step 3: Record SaleCustomer
@@ -265,7 +264,7 @@ class PosController extends Controller
                             ],
                         ], 400);
                     }
-                } elseif (!$item['is_variant']) {
+                } elseif (! $item['is_variant']) {
                     $variant = ProductVariant::with('inventory')
                         ->where('product_id', $item['id'])
                         ->first();
@@ -282,6 +281,7 @@ class PosController extends Controller
                     }
                 } else {
                     DB::rollBack();
+
                     return response()->json([
                         'success' => false,
                         'message' => 'Either variant_id or product_id must be provided.',
@@ -291,22 +291,26 @@ class PosController extends Controller
                         ],
                     ], 400);
                 }
-
                 $inventory = $variant->inventory;
                 if (! $inventory || $inventory->current_stock < $item['quantity']) {
                     DB::rollBack();
-
                     return response()->json([
                         'success' => false,
-                        'message' => "Insufficient stock for variant ID {$variant->id}",
+                        'message' => "Insufficient stock for product :  {$variant->product->name }",
+                        'data'=>null,
+                        'errors'=>[
+                            'No Stock' => "No Stock availible for product : {$variant->product->name}"
+                        ]
                     ], 400);
                 }
 
-                $totalAmount += $item['total_price'];
+                $item['price'] = $item['price'] + (($item['tax_rate'] / 100) * $item['price']);
+                $item['total_price'] = $item['price'] * $item['quantity'];
 
+                $totalAmount += $item['total_price'];
                 // Calculate tax amount for this item
-                $itemTaxAmount = ($item['price'] * $item['quantity']) * ($item['tax_rate'] / 100);
-                $totalTax += $itemTaxAmount;
+                // $itemTaxAmount = ($item['price'] * $item['quantity']) * ($item['tax_rate'] / 100);
+                // $totalTax += $itemTaxAmount;
 
                 // Record sale item
                 SaleItem::create([
@@ -331,10 +335,9 @@ class PosController extends Controller
             // =============================
             // Step 5: Update Sale Totals
             // =============================
-            $grandTotal = $totalAmount + $totalTax;
+            $grandTotal = $totalAmount; // we will sum it with tax later
             $sale->update([
                 'total_amount' => $totalAmount,
-                'tax_amount' => $totalTax,
                 'grand_total' => $grandTotal,
             ]);
 
@@ -342,24 +345,39 @@ class PosController extends Controller
             // Step 6: Record Payments
             // =============================
             $paymentMethods = [];
-            foreach ($validated['payments'] as $payment) {
-                SalePayment::create([
-                    'sale_id' => $sale->id,
-                    'payment_method' => $payment['method'],
-                    'amount' => $payment['amount'],
-                    'card_type' => $payment['card_type'] ?? null,
-                    'reference_number' => $payment['reference_number'] ?? null,
-                    'received_by' => auth()->id(),
-                    'payment_date' => now(),
-                ]);
-                $paymentMethods[] = $payment['method'];
+            if (! empty($validated['payments'])) {
+                $paid_amount = 0;
+                foreach ($validated['payments'] as $payment) {
+                    $paid_amount += $payment['amount'];
+                    SalePayment::create([
+                        'sale_id' => $sale->id,
+                        'payment_method' => $payment['method'],
+                        'amount' => $payment['amount'],
+                        'card_type' => $payment['card_type'] ?? null,
+                        'reference_number' => $payment['reference_number'] ?? null,
+                        'received_by' => auth()->id(),
+                        'payment_date' => now(),
+                    ]);
+                    $paymentMethods[] = $payment['method'];
+                }
+                if ($paid_amount > 0 && $paid_amount <= $grandTotal) {
+                    $sale->update([
+                        'status' => 'partial',
+                    ]);
+                } else {
+                    $sale->update([
+                        'status' => 'paid',
+                    ]);
+                }
+
+                $uniqueMethods = array_unique($paymentMethods);
+                $finalMethod = count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple';
+                $sale->update(['payment_method' => $finalMethod]);
             }
             // =============================
             // Step 7: Update Sale Payment Method Dynamically
             // =============================
-            $uniqueMethods = array_unique($paymentMethods);
-            $finalMethod = count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple';
-            $sale->update(['payment_method' => $finalMethod]);
+
             DB::commit();
 
             // =============================
@@ -380,7 +398,6 @@ class PosController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
-
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
