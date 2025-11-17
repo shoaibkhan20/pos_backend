@@ -71,6 +71,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     //POS
     Route::get('/pos/products',[PosController::class,'posProducts']);
     Route::post('/pos/sell',[PosController::class,'sell']);
+    Route::get('/pos/sales',[PosController::class,'sales']);
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);

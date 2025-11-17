@@ -14,8 +14,9 @@ return new class extends Migration
             $table->foreignId('variant_id')->constrained('product_variants')->cascadeOnDelete();
             $table->integer('quantity')->default(1);
             $table->decimal('unit_price', 15, 2);
+            $table->decimal('tax_rate', 15, 2)->default(0);
+            $table->decimal('tax_amount', 15, 2)->default(0);
             $table->decimal('total_price', 15, 2);
-            $table->decimal('tax', 15, 2)->default(0);
             $table->timestamps();
         });
     }

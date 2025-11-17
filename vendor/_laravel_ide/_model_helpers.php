@@ -6489,7 +6489,8 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
-     * @property float $tax
+     * @property float $tax_rate
+     * @property float $tax_amount
      * @property float $total_price
      * @property float $unit_price
      * @property mixed $quantity
@@ -6504,7 +6505,8 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereUnitPrice($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTotalPrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTax($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTaxAmount($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTaxRate($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem newModelQuery()

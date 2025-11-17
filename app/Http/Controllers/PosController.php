@@ -14,6 +14,7 @@ use App\Models\SalePayment;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PosController extends Controller
 {
@@ -132,15 +133,16 @@ class PosController extends Controller
                 if (! $inventory || $inventory->current_stock <= 0) {
                     return null;
                 }
+
+                $baseData['current_stock'] = (int) ($inventory?->current_stock ?? 0);
                 $baseData['variants'] = [
                     [
                         'variant_id' => $variant->id ?? null,
                         'attribute' => null,
                         'value' => 'Default',
                         'sku' => $variant?->sku,
-                        'inventory' => [
-                            'current_stock' => (int) ($inventory->current_stock ?? 0),
-                        ],
+                        'current_stock' => (int) ($inventory?->current_stock ?? 0),
+
                     ],
                 ];
 
@@ -161,9 +163,8 @@ class PosController extends Controller
                         'attribute' => optional(optional($variant->value)->attribute)->name,
                         'value' => optional($variant->value)->value,
                         'sku' => $variant->sku,
-                        'inventory' => [
-                            'current_stock' => (int) ($inventory?->current_stock ?? 0),
-                        ],
+                        'current_stock' => (int) ($inventory?->current_stock ?? 0),
+
                     ];
                 })
                 ->values();
@@ -199,213 +200,222 @@ class PosController extends Controller
         // =============================
         $validated = $request->validate([
             'customer_id' => 'nullable|exists:customers,id',
-            'items' => 'required|array|min:1', // Each item: variant_id, quantity, price, total_price, tax
+            'items' => 'required|array|min:1',
+            'items.*.is_variant' => 'required|boolean',
+            // if is_variant = true → id is variant_id
+            // if is_variant = false → id is product_id
+            'items.*.id' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|numeric|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.tax_rate' => 'nullable|numeric|min:0|max:100', // Each item: variant_id, quantity, price, total_price, tax
             'payments' => 'nullable|array|min:1', // Each payment: method, amount, optional card_type/reference_number
         ]);
 
         DB::beginTransaction();
 
-        try {
-            // 🔹 Fetch customer_type_id by name
-            // $type = CustomerType::where('name', $validated['new_customer']['type_name'])->first();
-            // if (!empty($validated['new_customer'])) {
-            //     $customer = Customer::create([
-            //         'customer_type_id' => $type->id,
-            //         'name' => $validated['new_customer']['name'],
-            //         'phone' => $validated['new_customer']['phone'] ?? null,
-            //         'email' => $validated['new_customer']['email'] ?? null,
-            //         'address' => $validated['new_customer']['address'] ?? null,
-            //         'ntn' => $validated['new_customer']['ntn'] ?? null,
-            //     ]);
-            // }
-            // =============================
-            // Step 2: Create Sale
-            // =============================
-            $sale = Sale::create([
-                'customer_id' => $validated['customer_id'] ?? null,
-                'user_id' => auth()->id(),
-                'sale_date' => now(),
-                'total_amount' => 0,
-                'discount_amount' => 0,
-                'tax_amount' => 0,
-                'grand_total' => 0,
-                'payment_method' => 'none',
-                'status' => 'unpaid',
-            ]);
+        // 🔹 Fetch customer_type_id by name
+        // $type = CustomerType::where('name', $validated['new_customer']['type_name'])->first();
+        // if (!empty($validated['new_customer'])) {
+        //     $customer = Customer::create([
+        //         'customer_type_id' => $type->id,
+        //         'name' => $validated['new_customer']['name'],
+        //         'phone' => $validated['new_customer']['phone'] ?? null,
+        //         'email' => $validated['new_customer']['email'] ?? null,
+        //         'address' => $validated['new_customer']['address'] ?? null,
+        //         'ntn' => $validated['new_customer']['ntn'] ?? null,
+        //     ]);
+        // }
+        // =============================
+        // Step 2: Create Sale
+        // =============================
+        $sale = Sale::create([
+            'customer_id' => $validated['customer_id'] ?? null,
+            'user_id' => auth()->id(),
+            'sale_date' => now(),
+            'total_amount' => 0,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 0,
+            'payment_method' => 'none',
+            'status' => 'unpaid',
+        ]);
 
-            $totalAmount = 0;
-            // $totalTax = 0;
+        $totalAmount = 0;
+        $totalTax = 0;
+        // =============================
+        // Step 3: Record SaleCustomer
+        // =============================
+        // SaleCustomer::create([
+        //     'sale_id' => $sale->id,
+        //     'customer_id' => $validated['customer_id'] ?? $customer->id,
+        //     'customer_name' => $validated['customer_name'] ?? null,
+        //     'customer_phone' => $validated['customer_phone'] ?? null,
+        //     'customer_email' => $validated['customer_email'] ?? null,
+        // ]);
 
-            // =============================
-            // Step 3: Record SaleCustomer
-            // =============================
-            // SaleCustomer::create([
-            //     'sale_id' => $sale->id,
-            //     'customer_id' => $validated['customer_id'] ?? $customer->id,
-            //     'customer_name' => $validated['customer_name'] ?? null,
-            //     'customer_phone' => $validated['customer_phone'] ?? null,
-            //     'customer_email' => $validated['customer_email'] ?? null,
-            // ]);
-
-            // =============================
-            // Step 4: Process Sale Items
-            // =============================
-            foreach ($validated['items'] as $item) {
-                if ($item['is_variant']) {
-                    $variant = ProductVariant::with('inventory')->find($item['id']);
-                    if (! $variant) {
-                        DB::rollBack();
-                        return response()->json([
-                            'success' => false,
-                            'message' => "Variant ID {$item['variant_id']} not found.",
-                            'data' => null,
-                            'errors' => [
-                                'Not Found' => 'variant not found',
-                            ],
-                        ], 400);
-                    }
-                } elseif (! $item['is_variant']) {
-                    $variant = ProductVariant::with('inventory')
-                        ->where('product_id', $item['id'])
-                        ->first();
-                    if (! $variant) {
-                        DB::rollBack();
-                        return response()->json([
-                            'success' => false,
-                            'message' => "No Product found for product ID {$item['id']}.",
-                            'data' => null,
-                            'errors' => [
-                                'Not Found' => 'Product not found',
-                            ],
-                        ], 400);
-                    }
-                } else {
+        // =============================
+        // Step 4: Process Sale Items
+        // =============================
+        foreach ($validated['items'] as $item) {
+            if ($item['is_variant']) {
+                $variant = ProductVariant::with('inventory')->find($item['id']);
+                if (! $variant) {
                     DB::rollBack();
 
                     return response()->json([
                         'success' => false,
-                        'message' => 'Either variant_id or product_id must be provided.',
+                        'message' => "Variant ID {$item['id']} not found.",
                         'data' => null,
                         'errors' => [
-                            'Not Found' => 'Must Provide Product or Variant',
+                            'Not Found' => 'variant not found',
                         ],
                     ], 400);
                 }
-                $inventory = $variant->inventory;
-                if (! $inventory || $inventory->current_stock < $item['quantity']) {
+            } elseif (! $item['is_variant']) {
+                $variant = ProductVariant::with('inventory')
+                    ->where('product_id', $item['id'])
+                    ->first();
+                if (! $variant) {
                     DB::rollBack();
+
                     return response()->json([
                         'success' => false,
-                        'message' => "Insufficient stock for product :  {$variant->product->name }",
-                        'data'=>null,
-                        'errors'=>[
-                            'No Stock' => "No Stock availible for product : {$variant->product->name}"
-                        ]
+                        'message' => "No Product found for product ID {$item['id']}.",
+                        'data' => null,
+                        'errors' => [
+                            'Not Found' => 'Product not found',
+                        ],
                     ], 400);
                 }
+            } else {
+                DB::rollBack();
 
-                $item['price'] = $item['price'] + (($item['tax_rate'] / 100) * $item['price']);
-                $item['total_price'] = $item['price'] * $item['quantity'];
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Either variant_id or product_id must be provided.',
+                    'data' => null,
+                    'errors' => [
+                        'Not Found' => 'Must Provide Product or Variant',
+                    ],
+                ], 400);
+            }
+            $inventory = $variant->inventory;
+            if (! $inventory || $inventory->current_stock < $item['quantity']) {
+                DB::rollBack();
 
-                $totalAmount += $item['total_price'];
-                // Calculate tax amount for this item
-                // $itemTaxAmount = ($item['price'] * $item['quantity']) * ($item['tax_rate'] / 100);
-                // $totalTax += $itemTaxAmount;
-
-                // Record sale item
-                SaleItem::create([
-                    'sale_id' => $sale->id,
-                    'variant_id' => $variant->id,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['price'],
-                    'total_price' => $item['total_price'],
-                    'tax' => $item['tax_rate'],
-                ]);
-
-                // Polymorphic StockMovement: inventory logs for this sale
-                StockMovement::create([
-                    'variant_id' => $variant->id,
-                    'movement_type' => 'out',
-                    'quantity' => $item['quantity'],
-                    'reference_type' => Sale::class,
-                    'reference_id' => $sale->id,
-                ]);
+                return response()->json([
+                    'success' => false,
+                    'message' => "Insufficient stock for product :  {$variant->product->name }",
+                    'data' => null,
+                    'errors' => [
+                        'No Stock' => "No Stock availible for product : {$variant->product->name}",
+                    ],
+                ], 400);
             }
 
-            // =============================
-            // Step 5: Update Sale Totals
-            // =============================
-            $grandTotal = $totalAmount; // we will sum it with tax later
-            $sale->update([
-                'total_amount' => $totalAmount,
-                'grand_total' => $grandTotal,
+            $item['total_price'] = ($item['price'] * $item['quantity']);
+            $itemTaxAmount = (($item['tax_rate'] / 100) * $item['total_price']);
+            $totalAmount += $item['total_price'];
+            $totalTax += $itemTaxAmount;
+            // Calculate tax amount for this item
+            // $itemTaxAmount = ($item['price'] * $item['quantity']) * ($item['tax_rate'] / 100);
+            // $totalTax += $itemTaxAmount;
+            // Record sale item
+            SaleItem::create([
+                'sale_id' => $sale->id,
+                'variant_id' => $variant->id,
+                'quantity' => $item['quantity'],
+                'unit_price' => $item['price'],
+                'total_price' => $item['total_price'],
+                'tax_rate' => $item['tax_rate'],
+                'tax_amount' => $itemTaxAmount,
             ]);
-
-            // =============================
-            // Step 6: Record Payments
-            // =============================
-            $paymentMethods = [];
-            if (! empty($validated['payments'])) {
-                $paid_amount = 0;
-                foreach ($validated['payments'] as $payment) {
-                    $paid_amount += $payment['amount'];
-                    SalePayment::create([
-                        'sale_id' => $sale->id,
-                        'payment_method' => $payment['method'],
-                        'amount' => $payment['amount'],
-                        'card_type' => $payment['card_type'] ?? null,
-                        'reference_number' => $payment['reference_number'] ?? null,
-                        'received_by' => auth()->id(),
-                        'payment_date' => now(),
-                    ]);
-                    $paymentMethods[] = $payment['method'];
-                }
-                if ($paid_amount > 0 && $paid_amount <= $grandTotal) {
-                    $sale->update([
-                        'status' => 'partial',
-                    ]);
-                } else {
-                    $sale->update([
-                        'status' => 'paid',
-                    ]);
-                }
-
-                $uniqueMethods = array_unique($paymentMethods);
-                $finalMethod = count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple';
-                $sale->update(['payment_method' => $finalMethod]);
-            }
-            // =============================
-            // Step 7: Update Sale Payment Method Dynamically
-            // =============================
-
-            DB::commit();
-
-            // =============================
-            // Step 7: Load all related records
-            // =============================
-            $sale->load([
-                'customer', // SaleCustomer relation
-                'items',    // SaleItem relation
-                'payments', // SalePayment relation
+            // Polymorphic StockMovement: inventory logs for this sale
+            StockMovement::create([
+                'variant_id' => $variant->id,
+                'movement_type' => 'out',
+                'quantity' => $item['quantity'],
+                'reference_type' => Sale::class,
+                'reference_id' => $sale->id,
             ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Sale recorded successfully',
-                'data' => $sale,
-                'errors' => null,
-            ]);
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-                'data' => null,
-                'errors' => [
-                    'Exception' => 'Transaction Failed',
-                ],
-            ], 400);
         }
+
+        // =============================
+        // Step 5: Update Sale Totals
+        // =============================
+        $grandTotal = $totalAmount + $totalTax; // we will sum it with tax later
+        $sale->update([
+            'tax_amount'=> $totalTax,
+            'total_amount' => $totalAmount,
+            'grand_total' => $grandTotal,
+        ]);
+
+        // =============================
+        // Step 6: Record Payments
+        // =============================
+        $paymentMethods = [];
+        if (! empty($validated['payments'])) {
+            $paid_amount = 0;
+            foreach ($validated['payments'] as $payment) {
+                $paid_amount += $payment['amount'];
+                SalePayment::create([
+                    'sale_id' => $sale->id,
+                    'payment_method' => $payment['method'],
+                    'amount' => $payment['amount'],
+                    'card_type' => $payment['card_type'] ?? null,
+                    'reference_number' => $payment['reference_number'] ?? null,
+                    'received_by' => auth()->id(),
+                    'payment_date' => now(),
+                ]);
+                $paymentMethods[] = $payment['method'];
+            }
+
+            if ($paid_amount == 0) {
+                $sale->update(['status' => 'unpaid']);
+            } elseif ($paid_amount < $grandTotal) {
+                $sale->update(['status' => 'partial']);
+            } else {
+                $sale->update(['status' => 'paid']);
+            }
+            
+            Log::info($paymentMethods);
+
+            $uniqueMethods = array_unique($paymentMethods);
+            $finalMethod = count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple';
+            $sale->update(['payment_method' => $finalMethod]);
+        }
+        // =============================
+        // Step 7: Update Sale Payment Method Dynamically
+        // =============================
+
+        DB::commit();
+
+        // =============================
+        // Step 7: Load all related records
+        // =============================
+
+        $sale->load([
+            'customer', // SaleCustomer relation
+            'items',    // SaleItem relation
+            'payments', // SalePayment relation
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Sale recorded successfully',
+            'data' => $sale,
+            'errors' => null,
+        ]);
+
+    }
+
+    public function sales()
+    {
+        $sales = Sale::with(['customer', 'items', 'payments'])->orderBy('id', 'desc')->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $sales,
+        ]);
     }
 }

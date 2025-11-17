@@ -12,7 +12,8 @@ class SaleItem extends Model
         "quantity",
         "unit_price",
         "total_price",
-        "tax"
+        "tax_rate",
+        "tax_amount"
     ];
     public function sale()
     {
