@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Customer extends Model
 {
@@ -36,6 +37,13 @@ class Customer extends Model
     {
         return $this->hasMany(Sale::class, 'customer_id');
     }
+
+    public function ledger():HasOne
+    {
+        return $this->hasOne(CustomerLedger::class,'customer_id');
+    }
+
+    
     // public function sales()
     // {
     //     return $this->hasManyThrough(

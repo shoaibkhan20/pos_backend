@@ -7,15 +7,16 @@ use Illuminate\Database\Eloquent\Model;
 class Sale extends Model
 {
     protected $fillable = [
-        "customer_id",
-        "user_id",
-        "total_amount",
-        "tax_amount",
-        "grand_total",
-        "sale_date",
-        "payment_method",
-        "status"
+        'customer_id',
+        'user_id',
+        'total_amount',
+        // 'tax_amount',
+        'grand_total',
+        'sale_date',
+        'payment_method',
+        'status',
     ];
+
     public function items()
     {
         return $this->hasMany(SaleItem::class);
@@ -25,6 +26,7 @@ class Sale extends Model
     {
         return $this->hasMany(SalePayment::class);
     }
+
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'customer_id');
@@ -43,5 +45,10 @@ class Sale extends Model
     public function invoice()
     {
         return $this->hasOne(Invoice::class);
+    }
+
+    public function taxes()
+    {
+        return $this->hasMany(SaleTax::class);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerLedger;
 use App\Models\CustomerType;
 use Illuminate\Http\Request;
 
@@ -13,7 +14,7 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        $customers = Customer::with('type')->get()->map(function ($customer) {
+        $customers = Customer::with('type', 'ledger')->get()->map(function ($customer) {
             return [
                 'id' => $customer->id,
                 'name' => $customer->name,
@@ -23,6 +24,7 @@ class CustomerController extends Controller
                 'ntn' => $customer->ntn,
                 'type' => $customer->type ? $customer->type->name : null,
                 'created_at' => $customer->created_at,
+                'ledger' => $customer->ledger,
             ];
         });
 
@@ -71,12 +73,26 @@ class CustomerController extends Controller
             'ntn' => $request->ntn,
         ]);
 
+        // Create ledger automatically
+        $this->createLedger($customer);
+
         return response()->json([
             'success' => true,
             'message' => 'Customer created successfully',
             'data' => $customer->load('type'),
             'error' => null,
         ], 201);
+    }
+
+    protected function createLedger(Customer $customer)
+    {
+        // Check if ledger already exists (safety)
+        if (! CustomerLedger::where('customer_id', $customer->id)->exists()) {
+            CustomerLedger::create([
+                'customer_id' => $customer->id,
+                'balance' => 0, // new customer starts with 0 balance
+            ]);
+        }
     }
 
     /**
