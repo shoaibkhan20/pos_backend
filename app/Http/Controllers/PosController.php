@@ -360,16 +360,18 @@ class PosController extends Controller
             $ledger->balance += $balanceChange;
             $ledger->save();
 
-            CustomerLedgerTransaction::create([
-                'customer_id' => $customer->id,
-                'sale_id' => $sale->id,
-                'type' => $balanceChange >= 0 ? 'debit' : 'credit',
-                'amount' => abs($balanceChange),
-                'balance_after' => $ledger->balance,
-                'remarks' => $balanceChange >= 0
-                    ? 'Customer owes remaining amount'
-                    : 'Customer overpaid',
-            ]);
+            if ($balanceChange != 0) {
+                CustomerLedgerTransaction::create([
+                    'customer_id' => $customer->id,
+                    'sale_id' => $sale->id,
+                    'type' => $balanceChange >= 0 ? 'debit' : 'credit',
+                    'amount' => abs($balanceChange),
+                    'balance_after' => $ledger->balance,
+                    'remarks' => $balanceChange >= 0
+                        ? 'Customer owes remaining amount'
+                        : 'Customer overpaid',
+                ]);
+            }
         }
 
         // =============================

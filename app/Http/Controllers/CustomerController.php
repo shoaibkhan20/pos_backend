@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\CustomerLedger;
+use App\Models\CustomerLedgerTransaction;
 use App\Models\CustomerType;
 use Illuminate\Http\Request;
 
@@ -203,5 +204,47 @@ class CustomerController extends Controller
         $customer->delete();
 
         return response()->json(['message' => 'Customer deleted successfully.']);
+    }
+
+    public function getLedger(Request $request)
+    {
+        // Validate customer ID
+        $request->validate([
+            'customer' => 'required|exists:customers,id',
+        ]);
+        $customerId = $request->customer;
+        // Fetch ledger
+        $ledger = CustomerLedger::where('customer_id', $customerId)->first();
+
+        if (! $ledger) {
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'customer_id' => $customerId,
+                    'balance' => 0,
+                    'transactions' => [],
+                ],
+            ]);
+        }
+        // Fetch transactions (remove unnecessary timestamps)
+        $transactions = CustomerLedgerTransaction::where('customer_id', $customerId)
+            ->orderBy('id', 'desc')
+            ->get([
+                'id',
+                'sale_id',
+                'type',
+                'amount',
+                'balance_after',
+                'remarks',
+                'created_at',
+            ]);
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'customer_id' => $customerId,
+                'balance' => $ledger->balance,
+                'transactions' => $transactions,
+            ],
+        ]);
     }
 }

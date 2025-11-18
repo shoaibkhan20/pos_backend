@@ -75,5 +75,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
+
+    // ledger
+    Route::get('/ledger',[CustomerController::class,'getLedger']);
     
 });
