@@ -336,60 +336,116 @@ class PosController extends Controller
         }
 
         // =============================
-        // Step 7: Handle Customer Ledger & Transactions
+        // Step 6: Update Sale Status & Method
         // =============================
-        $ledger = null;
-        $ledgerBalanceUsed = 0;
+        // =============================
+        // Step 6: Update Sale Status & Method (Ledger-aware)
+        // =============================
+        $status = $paidAmount == 0 ? 'unpaid' : ($paidAmount < $grandTotal ? 'partial' : 'paid');
 
+        // Default method (based on direct payments)
+        $uniqueMethods = array_unique($paymentMethods);
+        $baseMethod = ! empty($uniqueMethods)
+            ? (count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple')
+            : 'none';
+
+        // Ledger override logic (only if customer exists)
         if ($customer) {
-            $ledger = CustomerLedger::firstOrCreate(
-                ['customer_id' => $customer->id],
-                ['balance' => 0]
-            );
+            $ledger = CustomerLedger::where('customer_id', $customer->id)->first();
 
-            $balanceChange = $grandTotal - $paidAmount;
+            if ($ledger) {
+                $ledgerCredit = abs($ledger->balance); // since positive = credit in your model
+                if ($ledgerCredit >= $grandTotal) {
+                    // Ledger fully covers the sale → full paid
+                    $status = 'paid';
+                    $finalMethod = 'ledger';
+                } elseif ($ledgerCredit > 0 && ($ledgerCredit + $paidAmount) >= $grandTotal) {
+                    // Ledger + partial payments cover full bill
+                    $status = 'paid';
+                    $finalMethod = 'multiple'; // ledger + cash/card etc.
 
-            // Apply customer credit (negative balance) if available
-            if ($ledger->balance < 0) {
-                $creditUsed = min(abs($ledger->balance), $balanceChange);
-                $balanceChange -= $creditUsed;
-                $ledger->balance += $creditUsed; // reduce negative balance
-                $ledgerBalanceUsed = $creditUsed;
+                } elseif ($ledgerCredit > 0 && ($ledgerCredit + $paidAmount) > 0) {
+                    // Ledger provides partial coverage
+                    $status = 'partial';
+                    $finalMethod = ! empty($paymentMethods) ? 'multiple' : 'ledger';
+                } else {
+                    // No ledger support
+                    $finalMethod = $baseMethod;
+                }
+            } else {
+                // No ledger record exists
+                $finalMethod = $baseMethod;
             }
-
-            $ledger->balance += $balanceChange;
-            $ledger->save();
-
-            if ($balanceChange != 0) {
-                CustomerLedgerTransaction::create([
-                    'customer_id' => $customer->id,
-                    'sale_id' => $sale->id,
-                    'type' => $balanceChange >= 0 ? 'debit' : 'credit',
-                    'amount' => abs($balanceChange),
-                    'balance_after' => $ledger->balance,
-                    'remarks' => $balanceChange >= 0
-                        ? 'Customer owes remaining amount'
-                        : 'Customer overpaid',
-                ]);
-            }
+        } else {
+            // No customer — no ledger logic applies
+            $finalMethod = $baseMethod;
         }
 
-        // =============================
-        // Step 6: Update Sale Status & Method (after ledger)
-        // =============================
-        $totalPaidIncludingLedger = $paidAmount + $ledgerBalanceUsed;
-        $status = $totalPaidIncludingLedger == 0
-            ? 'unpaid'
-            : ($totalPaidIncludingLedger < $grandTotal ? 'partial' : 'paid');
-
-        $finalMethod = ! empty($paymentMethods)
-            ? (count(array_unique($paymentMethods)) === 1 ? $paymentMethods[0] : 'multiple')
-            : ($ledgerBalanceUsed == $grandTotal ? 'ledger' : 'none');
-
+        // Apply final decision
         $sale->update([
             'status' => $status,
             'payment_method' => $finalMethod,
         ]);
+
+        // =============================
+        // Step 7: Handle Customer Ledger & Transactions
+        // =============================
+
+        // if ($customer) {
+        //     $balanceChange = $grandTotal - $paidAmount;
+
+        //     // Skip ledger update if fully paid (no receivable, no overpayment)
+        //     if ($balanceChange != 0) {
+
+        //         $ledger = CustomerLedger::firstOrCreate([
+        //             'customer_id' => $customer->id,
+        //         ], [
+        //             'balance' => 0,
+        //         ]);
+
+        //         // Positive → customer owes, Negative → customer overpaid
+        //         $ledger->balance += $balanceChange;
+        //         $ledger->save();
+
+        //         // Ledger transaction only if real movement happened
+        //         CustomerLedgerTransaction::create([
+        //             'customer_id' => $customer->id,
+        //             'sale_id' => $sale->id,
+        //             'type' => $balanceChange >= 0 ? 'debit' : 'credit',
+        //             'amount' => abs($balanceChange),
+        //             'balance_after' => $ledger->balance,
+        //             'remarks' => $balanceChange >= 0 ? 'Paid the order' : 'Customer Overpaid',
+        //         ]);
+        //     }
+        // }
+
+        if ($customer) {
+            // Positive → overpaid, Negative → owes
+            $balanceChange = $paidAmount - $grandTotal;
+
+            if ($balanceChange != 0) {
+
+                $ledger = CustomerLedger::firstOrCreate(
+                    ['customer_id' => $customer->id],
+                    ['balance' => 0]
+                );
+
+                // Update balance using your new meaning
+                $ledger->balance += $balanceChange;
+                $ledger->save();
+
+                CustomerLedgerTransaction::create([
+                    'customer_id' => $customer->id,
+                    'sale_id' => $sale->id,
+                    'type' => $balanceChange >= 0 ? 'credit' : 'debit', // credit = overpaid, debit = owes
+                    'amount' => abs($balanceChange),
+                    'balance_after' => $ledger->balance,
+                    'remarks' => $balanceChange >= 0
+                        ? 'Customer Overpaid'
+                        : 'Customer Owes for Sale',
+                ]);
+            }
+        }
 
         DB::commit();
 

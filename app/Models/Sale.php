@@ -51,4 +51,9 @@ class Sale extends Model
     {
         return $this->hasMany(SaleTax::class);
     }
+
+    public function ledgerTransactions()
+    {
+        return $this->hasMany(CustomerLedgerTransaction::class, 'sale_id');
+    }
 }

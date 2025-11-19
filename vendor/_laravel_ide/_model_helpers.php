@@ -6493,6 +6493,8 @@ namespace App\Models {
      * @property-read \App\Models\Invoice $invoice
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\SaleTax> $taxes
      * @property-read int|null $taxes_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\CustomerLedgerTransaction> $ledgerTransactions
+     * @property-read int|null $ledgerTransactions_count
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereCustomerId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereUserId($value)
