@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\CustomerLedger;
 use App\Models\CustomerLedgerTransaction;
 use App\Models\CustomerType;
+use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
@@ -320,7 +321,6 @@ class PosController extends Controller
         if (! empty($validated['payments'])) {
             foreach ($validated['payments'] as $payment) {
                 $paidAmount += $payment['amount'];
-
                 SalePayment::create([
                     'sale_id' => $sale->id,
                     'payment_method' => $payment['method'],
@@ -330,7 +330,6 @@ class PosController extends Controller
                     'received_by' => auth()->id(),
                     'payment_date' => now(),
                 ]);
-
                 $paymentMethods[] = $payment['method'];
             }
         }
@@ -338,50 +337,10 @@ class PosController extends Controller
         // =============================
         // Step 6: Update Sale Status & Method
         // =============================
-        // =============================
-        // Step 6: Update Sale Status & Method (Ledger-aware)
-        // =============================
         $status = $paidAmount == 0 ? 'unpaid' : ($paidAmount < $grandTotal ? 'partial' : 'paid');
+        // $uniqueMethods = array_unique($paymentMethods);
+        $finalMethod = ! empty($paymentMethods) ? (count(array_unique($paymentMethods)) === 1 ? $paymentMethods[0] : 'multiple') : 'none';
 
-        // Default method (based on direct payments)
-        $uniqueMethods = array_unique($paymentMethods);
-        $baseMethod = ! empty($uniqueMethods)
-            ? (count($uniqueMethods) === 1 ? $uniqueMethods[0] : 'multiple')
-            : 'none';
-
-        // Ledger override logic (only if customer exists)
-        if ($customer) {
-            $ledger = CustomerLedger::where('customer_id', $customer->id)->first();
-
-            if ($ledger) {
-                $ledgerCredit = abs($ledger->balance); // since positive = credit in your model
-                if ($ledgerCredit >= $grandTotal) {
-                    // Ledger fully covers the sale → full paid
-                    $status = 'paid';
-                    $finalMethod = 'ledger';
-                } elseif ($ledgerCredit > 0 && ($ledgerCredit + $paidAmount) >= $grandTotal) {
-                    // Ledger + partial payments cover full bill
-                    $status = 'paid';
-                    $finalMethod = 'multiple'; // ledger + cash/card etc.
-
-                } elseif ($ledgerCredit > 0 && ($ledgerCredit + $paidAmount) > 0) {
-                    // Ledger provides partial coverage
-                    $status = 'partial';
-                    $finalMethod = ! empty($paymentMethods) ? 'multiple' : 'ledger';
-                } else {
-                    // No ledger support
-                    $finalMethod = $baseMethod;
-                }
-            } else {
-                // No ledger record exists
-                $finalMethod = $baseMethod;
-            }
-        } else {
-            // No customer — no ledger logic applies
-            $finalMethod = $baseMethod;
-        }
-
-        // Apply final decision
         $sale->update([
             'status' => $status,
             'payment_method' => $finalMethod,
@@ -390,34 +349,6 @@ class PosController extends Controller
         // =============================
         // Step 7: Handle Customer Ledger & Transactions
         // =============================
-
-        // if ($customer) {
-        //     $balanceChange = $grandTotal - $paidAmount;
-
-        //     // Skip ledger update if fully paid (no receivable, no overpayment)
-        //     if ($balanceChange != 0) {
-
-        //         $ledger = CustomerLedger::firstOrCreate([
-        //             'customer_id' => $customer->id,
-        //         ], [
-        //             'balance' => 0,
-        //         ]);
-
-        //         // Positive → customer owes, Negative → customer overpaid
-        //         $ledger->balance += $balanceChange;
-        //         $ledger->save();
-
-        //         // Ledger transaction only if real movement happened
-        //         CustomerLedgerTransaction::create([
-        //             'customer_id' => $customer->id,
-        //             'sale_id' => $sale->id,
-        //             'type' => $balanceChange >= 0 ? 'debit' : 'credit',
-        //             'amount' => abs($balanceChange),
-        //             'balance_after' => $ledger->balance,
-        //             'remarks' => $balanceChange >= 0 ? 'Paid the order' : 'Customer Overpaid',
-        //         ]);
-        //     }
-        // }
 
         if ($customer) {
             // Positive → overpaid, Negative → owes
@@ -447,22 +378,34 @@ class PosController extends Controller
             }
         }
 
+        // =============================
+        // Step 7: Handle Invoice with unique numbers
+        // =============================
+        $invoiceNumber = Invoice::generateNumber();
+        $invoice = Invoice::create([
+            'sale_id' => $sale->id,
+            'invoice_number' => $invoiceNumber,
+        ]);
+
         DB::commit();
 
         // =============================
         // Step 8: Load Related Records
         // =============================
-        $sale->load([
-            'customer',
-            'items',
-            'payments',
-            'taxes',
-        ]);
+        // $sale->load([
+        //     'customer',
+        //     'items',
+        //     'payments',
+        //     'taxes',
+        // ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Sale recorded successfully',
-            'data' => $sale,
+            'data' => [
+                'invoice_number' => $invoice->invoice_number,
+                // 'sale' => $sale,
+            ],
         ]);
     }
 

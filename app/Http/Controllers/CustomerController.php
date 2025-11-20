@@ -213,6 +213,7 @@ class CustomerController extends Controller
             'customer' => 'required|exists:customers,id',
         ]);
         $customerId = $request->customer;
+        $customer = Customer::find($customerId);
         // Fetch ledger
         $ledger = CustomerLedger::where('customer_id', $customerId)->first();
 
@@ -241,7 +242,8 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'customer_id' => $customerId,
+                'customer_id' => $customer->id,
+                'customer_name' => $customer->name,
                 'balance' => $ledger->balance,
                 'transactions' => $transactions,
             ],
