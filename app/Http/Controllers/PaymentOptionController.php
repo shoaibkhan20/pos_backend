@@ -12,10 +12,13 @@ class PaymentOptionController extends Controller
      */
     public function index()
     {
+        $paymentOptions = PaymentOption::orderBy('id', 'asc')->get()->makeHidden(['created_at', 'updated_at']);
+
         return response()->json([
             'success' => true,
-            'message'=>'payment options fetched successfully',
-            'data' => PaymentOption::orderBy('title')->get(),
+            'message' => 'Payment options fetched successfully',
+            'data' => $paymentOptions,
+            'errors' => null,
         ]);
     }
 
@@ -36,14 +39,14 @@ class PaymentOptionController extends Controller
             'title' => 'required|string|max:255',
             'shortcode' => 'nullable|string|max:50',
             'payment_type' => 'required|string|max:50',
-            'account_number' => 'nullable|string|max:255',
+            'account_number' => 'nullable|string|max:255,',
         ]);
 
         $option = PaymentOption::create($request->all());
 
         return response()->json([
             'success' => true,
-            'message'=>'payment options created successfully',
+            'message' => 'payment options created successfully',
             'data' => $option,
         ]);
     }
@@ -82,7 +85,7 @@ class PaymentOptionController extends Controller
 
         return response()->json([
             'success' => true,
-            'message'=>'payment options updated successfully',
+            'message' => 'payment options updated successfully',
             'data' => $option,
         ]);
     }
@@ -93,6 +96,7 @@ class PaymentOptionController extends Controller
     public function destroy($id)
     {
         PaymentOption::findOrFail($id)->delete();
+
         return response()->json([
             'success' => true,
             'message' => 'Payment option removed successfully',
