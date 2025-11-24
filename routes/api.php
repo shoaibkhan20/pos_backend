@@ -14,6 +14,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductTypeController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TaxTypeController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -81,8 +82,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
     Route::post('/settings/save', [SettingController::class, 'save']);
-    Route::post('/settings/upload', [SettingController::class, 'upload']);
     Route::apiResource('/settings/payment-options', PaymentOptionController::class);
 
+    // Suppliers
+    Route::apiResource('/suppliers', SupplierController::class);
 
 });

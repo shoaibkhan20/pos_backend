@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Supplier;
+use Illuminate\Http\Request;
+
+class SupplierController extends Controller
+{
+    public function index()
+    {
+        $suppliers = Supplier::all()->makeHidden(['created_at', 'updated_at']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Suppliers fetched successfully',
+            'data' => $suppliers,
+            'errors' => null,
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'nullable|email|unique:suppliers,email',
+            'phone' => 'nullable|string|max:20|unique:suppliers,phone',
+            'whatsapp_contact' => 'nullable|string|max:20',
+            'company_name' => 'nullable|string|max:255',
+            'address' => 'nullable|string',
+        ]);
+
+        $supplier = Supplier::create($request->all());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier created successfully',
+            'data' => $supplier,
+            'errors' => null,
+        ]);
+    }
+
+    public function show(Supplier $supplier)
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier details fetched successfully',
+            'data' => $supplier,
+            'errors' => null,
+        ]);
+    }
+
+    public function update(Request $request, Supplier $supplier)
+    {
+        $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|nullable|email|unique:suppliers,email,'.$supplier->id,
+            'phone' => 'sometimes|nullable|string|max:20|unique:suppliers,phone,'.$supplier->id,
+            'whatsapp_contact' => 'sometimes|nullable|string|max:20',
+            'company_name' => 'sometimes|nullable|string|max:255',
+            'address' => 'sometimes|nullable|string',
+        ]);
+
+        $supplier->update($request->all());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier updated successfully',
+            'data' => $supplier,
+            'errors' => null,
+        ]);
+    }
+
+    public function destroy(Supplier $supplier)
+    {
+        $supplier->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier deleted successfully',
+            'data' => null,
+            'errors' => null,
+        ]);
+    }
+}
