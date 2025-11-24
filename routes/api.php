@@ -7,6 +7,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerTypeController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExpenseTypeController;
+use App\Http\Controllers\PaymentOptionController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductBatchController;
 use App\Http\Controllers\ProductController;
@@ -81,5 +82,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/settings', [SettingController::class, 'index']);
     Route::post('/settings/save', [SettingController::class, 'save']);
     Route::post('/settings/upload', [SettingController::class, 'upload']);
+    Route::apiResource('/settings/payment-options', PaymentOptionController::class);
+
 
 });
