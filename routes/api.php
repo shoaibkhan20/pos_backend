@@ -12,6 +12,7 @@ use App\Http\Controllers\ProductBatchController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductTypeController;
 use App\Http\Controllers\RolePermissionController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TaxTypeController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -35,7 +36,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::patch('/roles/{id}', [RolePermissionController::class, 'update']);
     Route::delete('/roles/{id}', [RolePermissionController::class, 'destroy']);
     Route::post('/permissions', [RolePermissionController::class, 'createAndAssignPermissions']);
-    //customer types
+    // customer types
     Route::post('/customers/types', [CustomerTypeController::class, 'store']);
     Route::get('/customers/types', [CustomerTypeController::class, 'index']);
     Route::patch('/customers/types/{id}', [CustomerTypeController::class, 'update']);
@@ -57,26 +58,28 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // variations
     Route::apiResource('variations', VariantAttributeController::class);
     Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);
-
-    //products
+    // products
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);
     Route::patch('/products/{id}', [ProductController::class, 'update']);
     Route::post('/products/images/{id}', [ProductController::class, 'addImage']); // for testing only
-
-    //Batches
+    // Batches
     Route::apiResource('batches', ProductBatchController::class);
-
-    //POS
-    Route::get('/pos/products',[PosController::class,'posProducts']);
-    Route::post('/pos/sell',[PosController::class,'sell']);
-    Route::get('/pos/sales',[PosController::class,'sales']);
+    // POS
+    Route::get('/pos/products', [PosController::class, 'posProducts']);
+    Route::post('/pos/sell', [PosController::class, 'sell']);
+    Route::get('/pos/sales', [PosController::class, 'sales']);
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
 
-    // ledger
-    Route::get('/ledger',[CustomerController::class,'getLedger']);
-    
+    // Customerledger
+    Route::get('/ledger', [CustomerController::class, 'getLedger']);
+
+    // Settings
+    Route::get('/settings', [SettingController::class, 'index']);
+    Route::post('/settings/save', [SettingController::class, 'save']);
+    Route::post('/settings/upload', [SettingController::class, 'upload']);
+
 });
