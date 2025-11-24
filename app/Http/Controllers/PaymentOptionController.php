@@ -14,6 +14,7 @@ class PaymentOptionController extends Controller
     {
         return response()->json([
             'success' => true,
+            'message'=>'payment options fetched successfully',
             'data' => PaymentOption::orderBy('title')->get(),
         ]);
     }
@@ -42,6 +43,7 @@ class PaymentOptionController extends Controller
 
         return response()->json([
             'success' => true,
+            'message'=>'payment options created successfully',
             'data' => $option,
         ]);
     }
@@ -80,6 +82,7 @@ class PaymentOptionController extends Controller
 
         return response()->json([
             'success' => true,
+            'message'=>'payment options updated successfully',
             'data' => $option,
         ]);
     }
