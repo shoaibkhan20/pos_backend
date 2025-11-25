@@ -326,7 +326,7 @@ class PosController extends Controller
                     'payment_method' => $payment['method'],
                     'amount' => $payment['amount'],
                     'card_type' => $payment['card_type'] ?? null,
-                    'reference_number' => $payment['reference_number'] ?? null,
+                    'payment_option_id' => $payment['payment_option_id'] ?? null,
                     'received_by' => auth()->id(),
                     'payment_date' => now(),
                 ]);
