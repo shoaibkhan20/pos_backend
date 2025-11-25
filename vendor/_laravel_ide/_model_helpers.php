@@ -7775,11 +7775,11 @@ namespace App\Models {
     /**
      * App\Models\SalePayment
      *
+     * @property mixed $payment_option_id
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property string $payment_date
      * @property mixed $received_by
-     * @property string|null $reference_number
      * @property string|null $card_type
      * @property float $amount
      * @property string $payment_method
@@ -7792,11 +7792,11 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment wherePaymentMethod($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereAmount($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereCardType($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereReferenceNumber($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereReceivedBy($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment wherePaymentDate($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereUpdatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment wherePaymentOptionId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment query()
