@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers\Settings;
+
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use Illuminate\Http\Request;
@@ -31,16 +32,25 @@ class SettingController extends Controller
     // Save/Update text settings
     public function save(Request $request)
     {
-        foreach ($request->all() as $key => $value) {
-            // Handle file uploads seamlessly
+        // Validate request
+        $validated = $request->validate([
+            'logo' => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp,svg|max:2048',
+            'shop_name' => 'sometimes|nullable|string|max:255',
+            'shop_address' => 'sometimes|required|string|max:500',
+            'terms' => 'sometimes|nullable|string',
+            'qrcode' => 'sometimes|nullable|url',
+        ]);
+
+        foreach ($validated as $key => $value) {
             if ($value instanceof UploadedFile) {
                 $path = $value->store('settings', 'public');
                 Setting::updateOrCreate(
                     ['key' => $key],
                     ['value' => $path]
                 );
+                // Replace value with full URL for response
+                $validated[$key] = asset('storage/'.$path);
             } else {
-                // Normal text values
                 Setting::updateOrCreate(
                     ['key' => $key],
                     ['value' => $value]
@@ -51,6 +61,7 @@ class SettingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Settings saved successfully',
+            'data' => $validated, // frontend-ready with full URLs for files
         ]);
     }
 
