@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Pos\InvoiceController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\Users\RolePermissionController;
@@ -18,7 +19,7 @@ use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Settings\PaymentOptionController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Products\VariantAttributeController;
-use App\Http\Controllers\PosController;
+use App\Http\Controllers\Pos\PosController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -73,6 +74,10 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/pos/products', [PosController::class, 'posProducts']);
     Route::post('/pos/sell', [PosController::class, 'sell']);
     Route::get('/pos/sales', [PosController::class, 'sales']);
+
+    //invoices
+    Route::apiResource('invoices', InvoiceController::class);
+
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);

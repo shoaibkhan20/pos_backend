@@ -12,7 +12,7 @@ return new class extends Migration
     public function up()
     {
         Schema::table('sales', function (Blueprint $table) {
-            $table->dropColumn('tax_amount');
+            // $table->dropColumn('tax_amount');
         });
     }
 
