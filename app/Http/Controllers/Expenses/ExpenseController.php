@@ -1,7 +1,7 @@
 <?php
 
-namespace App\Http\Controllers;
-
+namespace App\Http\Controllers\Expenses;
+use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\ExpenseAttachment;
 use App\Models\ExpenseType;

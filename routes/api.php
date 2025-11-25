@@ -1,24 +1,25 @@
 <?php
 
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\BrandController;
-use App\Http\Controllers\CategoryController;
-use App\Http\Controllers\CustomerController;
-use App\Http\Controllers\CustomerTypeController;
-use App\Http\Controllers\ExpenseController;
-use App\Http\Controllers\ExpenseTypeController;
-use App\Http\Controllers\PaymentOptionController;
+use App\Http\Controllers\Users\AuthController;
+use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\Users\RolePermissionController;
+use App\Http\Controllers\Customers\CustomerController;
+use App\Http\Controllers\Customers\CustomerTypeController;
+use App\Http\Controllers\Products\BrandController;
+use App\Http\Controllers\Products\CategoryController;
+use App\Http\Controllers\Expenses\ExpenseController;
+use App\Http\Controllers\Expenses\ExpenseTypeController;
+use App\Http\Controllers\Products\ProductBatchController;
+use App\Http\Controllers\Products\ProductController;
+use App\Http\Controllers\Products\ProductTypeController;
+use App\Http\Controllers\Products\TaxTypeController;
+use App\Http\Controllers\Products\UnitController;
+use App\Http\Controllers\Settings\SettingController;
+use App\Http\Controllers\Settings\PaymentOptionController;
+use App\Http\Controllers\Suppliers\SupplierController;
+use App\Http\Controllers\Products\VariantAttributeController;
 use App\Http\Controllers\PosController;
-use App\Http\Controllers\ProductBatchController;
-use App\Http\Controllers\ProductController;
-use App\Http\Controllers\ProductTypeController;
-use App\Http\Controllers\RolePermissionController;
-use App\Http\Controllers\SettingController;
-use App\Http\Controllers\SupplierController;
-use App\Http\Controllers\TaxTypeController;
-use App\Http\Controllers\UnitController;
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\VariantAttributeController;
+
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);

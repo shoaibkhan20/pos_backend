@@ -1,6 +1,7 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Products;
+use App\Http\Controllers\Controller;
 
 use App\Models\BatchVariant;
 use App\Models\Category;

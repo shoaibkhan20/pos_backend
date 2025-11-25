@@ -1,7 +1,7 @@
 <?php
 
-namespace App\Http\Controllers;
-
+namespace App\Http\Controllers\Settings;
+use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -15,7 +15,7 @@ class SettingController extends Controller
         $settings = Setting::all()->pluck('value', 'key');
 
         // Define which keys should be returned as full URLs
-        $fileKeys = ['logo', 'qrcode'];
+        $fileKeys = ['logo'];
         foreach ($fileKeys as $key) {
             if (isset($settings[$key]) && $settings[$key]) {
                 $settings[$key] = asset('storage/'.$settings[$key]);
@@ -39,7 +39,6 @@ class SettingController extends Controller
                     ['key' => $key],
                     ['value' => $path]
                 );
-
             } else {
                 // Normal text values
                 Setting::updateOrCreate(
