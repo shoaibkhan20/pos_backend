@@ -4837,6 +4837,7 @@ namespace App\Models {
      * @property-read int|null $inventories_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductBatch> $batches
      * @property-read int|null $batches_count
+     * @property-read \App\Models\ProductBatch $latestBatch
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductImage> $images
      * @property-read int|null $images_count
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereId($value)
@@ -7785,6 +7786,7 @@ namespace App\Models {
      * @property mixed $sale_id
      * @property int $id
      * @property-read \App\Models\Sale $sale
+     * @property-read \App\Models\User $receivedBy
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereSaleId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment wherePaymentMethod($value)

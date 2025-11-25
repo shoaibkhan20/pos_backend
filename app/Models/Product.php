@@ -102,6 +102,11 @@ class Product extends Model
         return $this->hasMany(ProductBatch::class, 'product_id');
     }
 
+    public function latestBatch()
+    {
+        return $this->hasOne(ProductBatch::class, 'product_id')->latestOfMany();
+    }
+
     // public function images()
     // {
     //     return $this->hasManyThrough(

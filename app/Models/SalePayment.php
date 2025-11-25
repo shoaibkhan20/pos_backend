@@ -19,4 +19,8 @@ class SalePayment extends Model
     {
         return $this->belongsTo(Sale::class);
     }
+    public function receivedBy()
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
 }
