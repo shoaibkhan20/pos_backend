@@ -5190,6 +5190,7 @@ namespace App\Models {
      * @property-read int|null $stockMovements_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductPrice> $prices
      * @property-read int|null $prices_count
+     * @property-read \App\Models\Supplier $supplier
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereProductId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereHasVariation($value)
@@ -7787,6 +7788,7 @@ namespace App\Models {
      * @property int $id
      * @property-read \App\Models\Sale $sale
      * @property-read \App\Models\User $receivedBy
+     * @property-read \App\Models\PaymentOption $paymentOption
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment whereSaleId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SalePayment>|SalePayment wherePaymentMethod($value)
@@ -9061,6 +9063,8 @@ namespace App\Models {
      * @property string|null $email
      * @property string $name
      * @property int $id
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductBatch> $batches
+     * @property-read int|null $batches_count
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereName($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereEmail($value)

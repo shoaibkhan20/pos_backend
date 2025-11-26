@@ -17,4 +17,9 @@ class Supplier extends Model
         'company_name',
         'address',
     ];
+
+    public function batches()
+    {
+        return $this->hasMany(ProductBatch::class);
+    }
 }

@@ -63,7 +63,6 @@ class ProductBatch extends Model
         return $this->hasMany(BatchVariant::class, 'product_batch_id');
     }
 
-
     public function stockMovements()
     {
         return $this->morphMany(StockMovement::class, 'reference');
@@ -72,5 +71,10 @@ class ProductBatch extends Model
     public function prices()
     {
         return $this->hasMany(ProductPrice::class, 'batch_id');
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class);
     }
 }

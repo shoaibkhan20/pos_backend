@@ -351,8 +351,8 @@ class PosController extends Controller
         // =============================
 
         if ($customer) {
-            // Positive → overpaid, Negative → owes
-            $balanceChange = $paidAmount - $grandTotal;
+            // Positive → OWES, Negative → Overpaid
+            $balanceChange = $grandTotal - $paidAmount ;
 
             if ($balanceChange != 0) {
 
@@ -372,8 +372,8 @@ class PosController extends Controller
                     'amount' => abs($balanceChange),
                     'balance_after' => $ledger->balance,
                     'remarks' => $balanceChange >= 0
-                        ? 'Customer Overpaid'
-                        : 'Customer Owes for Sale',
+                        ? 'Customer Owes for Sale'
+                        : 'Customer Overpaid',
                 ]);
             }
         }
