@@ -53,7 +53,7 @@ class CustomerTypeController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255|unique:customer_types,name',
+            'name' => 'required|string|max:25|unique:customer_types,name',
             'description' => 'nullable|string',
             'discount_rate' => 'nullable|numeric|min:0|max:100',
         ]);
