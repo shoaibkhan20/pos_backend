@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers\Suppliers;
+
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
@@ -80,6 +81,25 @@ class SupplierController extends Controller
             'message' => 'Supplier deleted successfully',
             'data' => null,
             'errors' => null,
+        ]);
+    }
+
+    public function restore($id)
+    {
+        Supplier::withTrashed()->findOrFail($id)->restore();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier restored successfully',
+        ]);
+    }
+
+    public function forceDelete($id)
+    {
+        Supplier::withTrashed()->findOrFail($id)->forceDelete();
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier permanently deleted',
         ]);
     }
 }
