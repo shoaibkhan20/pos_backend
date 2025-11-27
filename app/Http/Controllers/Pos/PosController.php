@@ -208,7 +208,7 @@ class PosController extends Controller
             'items.*.id' => 'required|integer|min:1',
             'items.*.quantity' => 'required|numeric|min:1',
             'items.*.price' => 'required|numeric|min:0|max:999999999999999',
-            'items.*.tax_rate' => 'nullable|numeric|min:0|max:10',
+            'items.*.tax_rate' => 'nullable|numeric|min:0',
             'payments' => 'nullable|array|min:1',
             'sale_tax_amount' => 'nullable|numeric',
             'sale_tax_percent' => 'nullable|numeric',
