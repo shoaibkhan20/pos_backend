@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers\Pos;
+
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Customer;
@@ -206,8 +207,8 @@ class PosController extends Controller
             'items.*.is_variant' => 'required|boolean',
             'items.*.id' => 'required|integer|min:1',
             'items.*.quantity' => 'required|numeric|min:1',
-            'items.*.price' => 'required|numeric|min:0',
-            'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
+            'items.*.price' => 'required|numeric|min:0|max:999999999999999',
+            'items.*.tax_rate' => 'nullable|numeric|min:0|max:10',
             'payments' => 'nullable|array|min:1',
             'sale_tax_amount' => 'nullable|numeric',
             'sale_tax_percent' => 'nullable|numeric',
@@ -232,15 +233,6 @@ class PosController extends Controller
 
         // Optional sale-level tax
         $saleTaxAmount = 0;
-        if (! empty($validated['sale_tax_amount'])) {
-            $saleTax = SaleTax::create([
-                'sale_id' => $sale->id,
-                'name' => null,
-                'rate' => $validated['sale_tax_percent'],
-                'amount' => $validated['sale_tax_amount'],
-            ]);
-            $saleTaxAmount =$saleTax->amount;
-        }
 
         // =============================
         // Step 3: Process Sale Items
@@ -306,6 +298,16 @@ class PosController extends Controller
         // =============================
         // Step 4: Update Sale Totals
         // =============================
+        if (! empty($validated['sale_tax_amount'])) {
+            $tax_percentage = ($validated['sale_tax_amount'] / $totalAmount) * 100;
+            $saleTax = SaleTax::create([
+                'sale_id' => $sale->id,
+                'name' => null,
+                'rate' => $validated['sale_tax_percent'] ?? $tax_percentage,
+                'amount' => $validated['sale_tax_amount'],
+            ]);
+            $saleTaxAmount = $saleTax->amount;
+        }
         $grandTotal = $totalAmount + $saleTaxAmount;
         $sale->update([
             'total_amount' => $totalAmount,
@@ -352,7 +354,7 @@ class PosController extends Controller
 
         if ($customer) {
             // Positive → OWES, Negative → Overpaid
-            $balanceChange = $grandTotal - $paidAmount ;
+            $balanceChange = $grandTotal - $paidAmount;
 
             if ($balanceChange != 0) {
 

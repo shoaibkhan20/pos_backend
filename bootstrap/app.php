@@ -1,15 +1,16 @@
 <?php
+
 // bootstrap/app.php
 
+use App\Http\Middleware\AuthenticateAPI;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Illuminate\Database\QueryException;
-use App\Http\Middleware\AuthenticateAPI;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Your middleware 
+        // Your middleware
         $middleware->alias([
             'auth' => AuthenticateAPI::class,
             // Keep other aliases...
@@ -36,21 +37,20 @@ return Application::configure(basePath: dirname(__DIR__))
                 // Handle specific exceptions
                 if ($e instanceof ValidationException) {
                     $statusCode = 422;
-                    $message = 'Validation failed';
+                    // Extract the first validation error cleanly
+                    $firstError = collect($e->errors())->flatten()->first();
+                    $message = 'Validation failed: '.$firstError;
+
                     $errors = $e->errors();
-                } 
-                elseif ($e instanceof AuthenticationException) {
+                } elseif ($e instanceof AuthenticationException) {
                     $statusCode = 401;
                     $message = 'Unauthenticated';
-                }
-                elseif ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
+                } elseif ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
                     $statusCode = 404;
                     $message = 'Resource not found';
-                }
-                elseif ($e instanceof QueryException) {
+                } elseif ($e instanceof QueryException) {
                     // Handle database exceptions
                     $errorCode = $e->getCode();
-                    
                     if ($errorCode === '23000') { // Integrity constraint violation
                         $statusCode = 409; // Conflict
                         $message = 'Database constraint violation';
@@ -60,12 +60,10 @@ return Application::configure(basePath: dirname(__DIR__))
                     } else {
                         $message = 'Database error occurred';
                     }
-                }
-                elseif (method_exists($e, 'getStatusCode')) {
+                } elseif (method_exists($e, 'getStatusCode')) {
                     $statusCode = $e->getStatusCode();
                     $message = $e->getMessage() ?: 'Error occurred';
-                }
-                else {
+                } else {
                     // Show detailed message only in debug mode
                     $message = config('app.debug') ? $e->getMessage() : 'Internal server error';
                 }
@@ -75,9 +73,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     'success' => false,
                     'message' => $message,
                     'data' => null,
-                    'errors' => $errors
+                    'errors' => $errors,
                 ], $statusCode);
             }
         });
     })->create();
-?>
