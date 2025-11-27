@@ -239,7 +239,7 @@ class PosController extends Controller
                 'rate' => $validated['sale_tax_percent'],
                 'amount' => $validated['sale_tax_amount'],
             ]);
-            $saleTaxAmount = round($saleTax->amount);
+            $saleTaxAmount =$saleTax->amount;
         }
 
         // =============================
@@ -278,7 +278,7 @@ class PosController extends Controller
             }
 
             // Calculate item total
-            $itemTaxAmount = round(($item['tax_rate'] / 100) * ($item['price'] * $item['quantity']));
+            $itemTaxAmount = ($item['tax_rate'] / 100) * ($item['price'] * $item['quantity']);
             $itemTotal = ($item['price'] * $item['quantity']) + $itemTaxAmount;
             $totalAmount += $itemTotal;
 
@@ -411,7 +411,7 @@ class PosController extends Controller
 
     public function sales()
     {
-        $sales = Sale::with(['customer', 'items', 'payments', 'taxes'])->orderBy('id', 'desc')->get();
+        $sales = Sale::with(['customer', 'items', 'payments.paymentOption', 'taxes'])->orderBy('id', 'desc')->get();
 
         return response()->json([
             'success' => true,
