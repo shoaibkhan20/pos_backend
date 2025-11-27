@@ -155,7 +155,7 @@ class ProductController extends Controller
             'product_type' => 'required|string',
             'category_id' => 'required|exists:categories,id',
             'brand_id' => 'nullable|exists:brands,id',
-
+            'supplier_id'=>'nullable|exists:suppliers,id',
             // 🔹 Unit handling
             'unit' => 'nullable|string|max:100',
             'unit_value' => 'nullable|string|max:100',
@@ -343,7 +343,7 @@ class ProductController extends Controller
                 'lot_number' => $validated['lot_number'] ?? null,
                 'manufacture_date' => null,
                 'expiry_date' => null,
-                'supplier_id' => null,
+                'supplier_id' =>$validated['supplier_id'] ?? null,
                 'received_by' => auth()->id(),
                 'received_date' => now(),
                 'status' => 'active',
