@@ -33,7 +33,7 @@ class PosController extends Controller
         if (! $typeSlug) {
             return response()->json([
                 'success' => true,
-                'message' => 'Missing customer_type query parameter.',
+                'message' => 'You must add customer type and products prices for customer type',
                 'data' => [],
             ], 200);
         }

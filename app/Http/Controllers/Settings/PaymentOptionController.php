@@ -73,11 +73,11 @@ class PaymentOptionController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'title' => 'required|string|max:255',
-            'shortcode' => 'nullable|string|max:50',
-            'payment_type' => 'required|string|max:50',
-            'account_number' => 'nullable|string|max:255',
-            'is_active' => 'boolean',
+            'title' => 'sometimes|required|string|max:255',
+            'shortcode' => 'sometimes|nullable|string|max:50',
+            'payment_type' => 'sometimes|required|string|max:50',
+            'account_number' => 'sometimes|nullable|string|max:255',
+            'is_active' => 'sometimes|boolean',
         ]);
 
         $option = PaymentOption::findOrFail($id);
