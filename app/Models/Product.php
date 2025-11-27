@@ -34,9 +34,9 @@ class Product extends Model
     ];
 
     protected $casts = [
-        'applicable_tax' => 'float',
+        'applicable_tax' => 'decimal:2',
         'is_variant_product' => 'boolean',
-        'base_unit_value' => 'float',
+        'base_unit_value' => 'integer',
     ];
 
     // 🔗 Relationships
