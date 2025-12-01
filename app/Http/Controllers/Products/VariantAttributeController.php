@@ -1,8 +1,9 @@
 <?php
 
 namespace App\Http\Controllers\Products;
-use App\Http\Controllers\Controller;
 
+use App\Http\Controllers\Controller;
+use App\Models\ProductVariant;
 use App\Models\VariantAttribute;
 use App\Models\VariantValue;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ class VariantAttributeController extends Controller
     public function index()
     {
         $attributes = VariantAttribute::select('id', 'name', 'display_order')
-            ->orderBy('id','asc')
+            ->orderBy('id', 'asc')
             ->get()
             ->map(function ($attribute) {
                 return $this->getAttributeData($attribute->id);
@@ -71,6 +72,43 @@ class VariantAttributeController extends Controller
     }
 
     // 🔹 Update attribute and its values
+    // public function update(Request $request, $id)
+    // {
+    //     $attribute = VariantAttribute::findOrFail($id);
+
+    //     $validated = $request->validate([
+    //         'name' => 'sometimes|required|string|max:255|unique:variant_attributes,name,'.$id,
+    //         'display_order' => 'nullable|integer',
+    //         'values' => 'nullable|array',
+    //         'values.*' => 'string|max:255', // simple string array
+    //     ]);
+
+    //     // 🔹 Update attribute
+    //     $attribute->update([
+    //         'name' => $validated['name'] ?? $attribute->name,
+    //         'display_order' => $validated['display_order'] ?? $attribute->display_order,
+    //     ]);
+
+    //     // 🔹 Handle values update (replace existing set)
+    //     if (isset($validated['values'])) {
+    //         // Delete old values and reinsert new ones
+    //         $attribute->values()->delete();
+    //         foreach ($validated['values'] as $order => $value) {
+    //             $attribute->values()->create([
+    //                 'value' => $value,
+    //                 'display_order' => $order + 1,
+    //             ]);
+    //         }
+    //     }
+
+    //     return response()->json([
+    //         'success' => true,
+    //         'message' => 'Variant attribute updated successfully.',
+    //         'data' => $this->getAttributeData($attribute->id),
+    //         'errors' => null,
+    //     ]);
+    // }
+
     public function update(Request $request, $id)
     {
         $attribute = VariantAttribute::findOrFail($id);
@@ -79,24 +117,70 @@ class VariantAttributeController extends Controller
             'name' => 'sometimes|required|string|max:255|unique:variant_attributes,name,'.$id,
             'display_order' => 'nullable|integer',
             'values' => 'nullable|array',
-            'values.*' => 'string|max:255', // simple string array
+            'values.*' => 'required|string|max:255',
         ]);
 
-        // 🔹 Update attribute
+        // Update base fields
         $attribute->update([
             'name' => $validated['name'] ?? $attribute->name,
             'display_order' => $validated['display_order'] ?? $attribute->display_order,
         ]);
 
-        // 🔹 Handle values update (replace existing set)
         if (isset($validated['values'])) {
-            // Delete old values and reinsert new ones
-            $attribute->values()->delete();
-            foreach ($validated['values'] as $order => $value) {
-                $attribute->values()->create([
-                    'value' => $value,
-                    'display_order' => $order + 1,
-                ]);
+
+            // Normalize incoming values
+            $incomingValues = collect($validated['values'])
+                ->map(fn ($v) => trim($v))
+                ->values();
+
+            // Get existing values (active only — no soft deletes)
+            $existing = $attribute->values()->get()->keyBy('value');
+
+            $matchedKeys = [];
+
+            foreach ($incomingValues as $order => $valueText) {
+
+                if ($existing->has($valueText)) {
+
+                    // Update existing value order
+                    $existing[$valueText]->update([
+                        'display_order' => $order + 1,
+                    ]);
+
+                    $matchedKeys[] = $valueText;
+
+                } else {
+
+                    // Create new value
+                    $attribute->values()->create([
+                        'value' => $valueText,
+                        'display_order' => $order + 1,
+                    ]);
+
+                    $matchedKeys[] = $valueText;
+                }
+            }
+
+            // Now detect which existing values were NOT passed in the request
+            $toDelete = $attribute->values()
+                ->whereNotIn('value', $matchedKeys)
+                ->get();
+
+            foreach ($toDelete as $value) {
+
+                // Check if this value is used anywhere
+                $isUsed = ProductVariant::where('variant_value_id', $value->id)->exists();
+
+                if ($isUsed) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "You cannot delete '{$value->value}' because it is already in use by a product.",
+                        'errors' => ['value_in_use' => $value->value],
+                    ], 422);
+                }
+
+                // Safe delete
+                $value->delete();
             }
         }
 
@@ -151,6 +235,7 @@ class VariantAttributeController extends Controller
         }
 
         $value->delete();
+
         return response()->json([
             'success' => true,
             'message' => 'Variant value deleted successfully.',
