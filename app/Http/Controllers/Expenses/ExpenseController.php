@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers\Expenses;
+
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\ExpenseAttachment;
@@ -141,24 +142,36 @@ class ExpenseController extends Controller
         $expense = Expense::findOrFail($id);
         // ✅ Validate request directly
         $validated = $request->validate([
-            'name' => 'sometimes|required|string|max:255',
-            'expense_type_id' => 'sometimes|required|exists:expense_types,id',
-            'description' => 'nullable|string',
-            'total_amount' => 'sometimes|required|numeric|min:0',
-            'date' => 'sometimes|required|date',
-            'status' => 'sometimes|required',
+            'name' => 'sometimes|nullable|string|max:255',
+            'expense_type' => 'sometimes|nullable',
+            'description' => 'sometimes|nullable|string',
+            'total_amount' => 'sometimes|nullable|numeric|min:0',
+            'date' => 'sometimes|nullable|date',
+            'status' => 'sometimes|nullable',
             'attachments.*' => 'file|mimes:jpg,jpeg,png,pdf,docx,xlsx|max:2048',
         ]);
 
-        // ✅ Update the expense with validated fields
-        $expense->update($validated);
+        $type = null;
+        if (!empty($validated['expense_type'])) {
+            $type = ExpenseType::firstOrCreate(
+                ['name' => ucfirst(strtolower($validated['expense_type']))]
+            );
+        }
+
+        $expense->update([
+            'name' => $validated['name'] ?? $expense->name,
+            'expense_type_id' => $type->id ?? $expense->expense_type_id,
+            'description' => $validated['description'] ?? $expense->description,
+            'total_amount' => $validated['total_amount'] ?? $expense->total_amount,
+            'date' => $validated['date'] ?? $expense->date,
+            'status' => $validated['status'] ?? $expense->status,
+        ]);
 
         // 📎 If new attachments are uploaded, add them (don’t delete old ones)
         if ($request->hasFile('attachments')) {
             foreach ($request->file('attachments') as $file) {
                 $path = $file->store('expenses', 'public');
                 $fullUrl = asset('storage/'.$path);
-
                 ExpenseAttachment::create([
                     'expense_id' => $expense->id,
                     'file_path' => $fullUrl,
