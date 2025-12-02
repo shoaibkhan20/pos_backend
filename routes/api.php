@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Pos\InvoiceController;
+use App\Http\Controllers\Products\InventoryController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\Users\RolePermissionController;
@@ -93,4 +94,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Suppliers
     Route::apiResource('/suppliers', SupplierController::class);
 
+    // INVENTORY
+    Route::get('/inventory-report',[InventoryController::class,'inventoryReport']);
 });
