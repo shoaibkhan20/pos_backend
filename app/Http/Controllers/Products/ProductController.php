@@ -1,8 +1,8 @@
 <?php
 
 namespace App\Http\Controllers\Products;
-use App\Http\Controllers\Controller;
 
+use App\Http\Controllers\Controller;
 use App\Models\BatchVariant;
 use App\Models\Category;
 use App\Models\Inventory;
@@ -155,7 +155,7 @@ class ProductController extends Controller
             'product_type' => 'required|string',
             'category_id' => 'required|exists:categories,id',
             'brand_id' => 'nullable|exists:brands,id',
-            'supplier_id'=>'nullable|exists:suppliers,id',
+            'supplier_id' => 'nullable|exists:suppliers,id',
             // 🔹 Unit handling
             'unit' => 'nullable|string|max:100',
             'unit_value' => 'nullable|string|max:100',
@@ -283,16 +283,18 @@ class ProductController extends Controller
         // ----------------------------
         // ✅ Product Images
         // ----------------------------
-        if ($request->hasFile('images')) {
-            foreach ($request->file('images') as $i => $imageFile) {
-                $path = $imageFile->store('products', 'public');
-                // $fullUrl = asset('storage/'.$path);
-                ProductImage::create([
-                    'product_id' => $product->id,
-                    'image_url' => $path,
-                    'display_order' => $i,
-                    'is_primary' => $i === 0,
-                ]);
+        if (! empty($validated['images'])) {
+            if ($request->hasFile('images')) {
+                foreach ($request->file('images') as $i => $imageFile) {
+                    $path = $imageFile->store('products', 'public');
+                    // $fullUrl = asset('storage/'.$path);
+                    ProductImage::create([
+                        'product_id' => $product->id,
+                        'image_url' => $path,
+                        'display_order' => $i,
+                        'is_primary' => $i === 0,
+                    ]);
+                }
             }
         }
         // ----------------------------
@@ -343,7 +345,7 @@ class ProductController extends Controller
                 'lot_number' => $validated['lot_number'] ?? null,
                 'manufacture_date' => null,
                 'expiry_date' => null,
-                'supplier_id' =>$validated['supplier_id'] ?? null,
+                'supplier_id' => $validated['supplier_id'] ?? null,
                 'received_by' => auth()->id(),
                 'received_date' => now(),
                 'status' => 'active',
