@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Products;
 
 use App\Http\Controllers\Controller;
-use App\Models\ProductVariant;
 use App\Models\VariantAttribute;
 use App\Models\VariantValue;
 use Illuminate\Http\Request;
@@ -120,68 +119,71 @@ class VariantAttributeController extends Controller
             'values.*' => 'required|string|max:255',
         ]);
 
-        // Update base fields
-        $attribute->update([
-            'name' => $validated['name'] ?? $attribute->name,
-            'display_order' => $validated['display_order'] ?? $attribute->display_order,
-        ]);
+        \DB::beginTransaction();
 
-        if (isset($validated['values'])) {
+        try {
+            // Update base fields
+            $attribute->update([
+                'name' => $validated['name'] ?? $attribute->name,
+                'display_order' => $validated['display_order'] ?? $attribute->display_order,
+            ]);
 
-            // Normalize incoming values
-            $incomingValues = collect($validated['values'])
-                ->map(fn ($v) => trim($v))
-                ->values();
+            if (isset($validated['values'])) {
 
-            // Get existing values (active only — no soft deletes)
-            $existing = $attribute->values()->get()->keyBy('value');
+                // Normalize incoming values
+                $incomingValues = collect($validated['values'])
+                    ->map(fn ($v) => trim($v))
+                    ->values();
 
-            $matchedKeys = [];
+                // Get existing values (active only — no soft deletes)
+                $existing = $attribute->values()->get()
+                    ->keyBy(fn ($v) => trim($v->value));
 
-            foreach ($incomingValues as $order => $valueText) {
+                $matchedKeys = [];
+                foreach ($incomingValues as $order => $valueText) {
+                    if ($existing->has($valueText)) {
+                        // Update existing value order
+                        $existing[$valueText]->update([
+                            'display_order' => $order + 1,
+                        ]);
+                        $matchedKeys[] = $valueText;
+                    } else {
+                        // Create new value
+                        $attribute->values()->create([
+                            'value' => $valueText,
+                            'display_order' => $order + 1,
+                        ]);
+                        $matchedKeys[] = $valueText;
+                    }
+                }
+                // Refresh values and detect which existing values were NOT passed in the request
+                $toDelete = $attribute->values()
+                    ->get()
+                    ->filter(fn ($v) => ! in_array(trim($v->value), $matchedKeys));
+                foreach ($toDelete as $value) {
+                    // Check if this value is used anywhere
+                    $isUsed = $value->variants()->exists();
+                    if ($isUsed) {
+                        \DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => "You cannot delete '{$value->value}' because it is already in use by a product.",
+                            'errors' => [
+                                'value_in_use' => $value->value,
+                            ],
+                        ], 422);
+                    }
 
-                if ($existing->has($valueText)) {
-
-                    // Update existing value order
-                    $existing[$valueText]->update([
-                        'display_order' => $order + 1,
-                    ]);
-
-                    $matchedKeys[] = $valueText;
-
-                } else {
-
-                    // Create new value
-                    $attribute->values()->create([
-                        'value' => $valueText,
-                        'display_order' => $order + 1,
-                    ]);
-
-                    $matchedKeys[] = $valueText;
+                    // Safe delete
+                    $value->delete();
                 }
             }
 
-            // Now detect which existing values were NOT passed in the request
-            $toDelete = $attribute->values()
-                ->whereNotIn('value', $matchedKeys)
-                ->get();
+            \DB::commit();
 
-            foreach ($toDelete as $value) {
-
-                // Check if this value is used anywhere
-                $isUsed = ProductVariant::where('variant_value_id', $value->id)->exists();
-
-                if ($isUsed) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "You cannot delete '{$value->value}' because it is already in use by a product.",
-                        'errors' => ['value_in_use' => $value->value],
-                    ], 422);
-                }
-
-                // Safe delete
-                $value->delete();
-            }
+        } catch (\Throwable $e) {
+            \DB::rollBack();
+            throw $e;
         }
 
         return response()->json([
@@ -208,7 +210,6 @@ class VariantAttributeController extends Controller
                 'errors' => null,
             ], 400);
         }
-
         // 🔹 Safe to delete
         $attribute->values()->delete();
         $attribute->delete();
