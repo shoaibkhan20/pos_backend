@@ -191,10 +191,10 @@ class ProductController extends Controller
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
             // Images
-            'images' => 'nullable|array',
-            'images.*' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            // 'images' => 'nullable|array',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
-        // Log::info('Validated Array:', $validated);
+        Log::info('Validated Array:', $validated);
 
         DB::beginTransaction();
         // ✅ Product type
@@ -283,20 +283,20 @@ class ProductController extends Controller
         // ----------------------------
         // ✅ Product Images
         // ----------------------------
-        if (! empty($validated['images'])) {
-            if ($request->hasFile('images')) {
-                foreach ($request->file('images') as $i => $imageFile) {
-                    $path = $imageFile->store('products', 'public');
-                    // $fullUrl = asset('storage/'.$path);
-                    ProductImage::create([
-                        'product_id' => $product->id,
-                        'image_url' => $path,
-                        'display_order' => $i,
-                        'is_primary' => $i === 0,
-                    ]);
-                }
+        if (! empty($validated['image'])) {
+            if ($request->hasFile('image')) {
+                $imageFile = $request->file('image');
+                $path = $imageFile->store('products', 'public');
+
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'image_url' => $path,
+                    'display_order' => 0,
+                    'is_primary' => true,
+                ]);
             }
         }
+
         // ----------------------------
         // ✅ VARIANT HANDLING
         // ----------------------------
@@ -396,10 +396,12 @@ class ProductController extends Controller
                 'manufacture_date' => null,
                 'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
+                'supplier_id' => $validated['supplier_id'] ?? null,
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
                 'rack_number' => $validated['rack_number'] ?? null,
                 'base_price' => $validated['base_price'] ?? null,
                 'lot_number' => $validated['lot_number'] ?? null,
+
             ]);
         }
 
@@ -436,7 +438,7 @@ class ProductController extends Controller
                     'id', 'product_id', 'batch_number', 'has_variation',
                     'warehouse_location', 'rack_number', 'lot_number',
                     'manufacture_date', 'expiry_date', 'created_at',
-                    'quantity', 'base_price'
+                    'quantity', 'base_price', 'supplier_id'
                 )->with([
                     'batchVariants' => function ($q) {
                         $q->select(
@@ -531,6 +533,7 @@ class ProductController extends Controller
                     'rack_number' => $batch->rack_number,
                     'base_price' => $avgPrice ?? $batch->base_price,
                     'lot_number' => $batch->lot_number,
+                    'supplier_id' => $batch->supplier_id,
                     'created_at' => $batch->created_at,
                 ]);
             } else {
@@ -546,6 +549,7 @@ class ProductController extends Controller
                     'rack_number' => $batch->rack_number,
                     'base_price' => $batch->base_price,
                     'lot_number' => $batch->lot_number,
+                    'supplier_id' => $batch->supplier_id,
                     'created_at' => $batch->created_at,
                 ]);
             }
