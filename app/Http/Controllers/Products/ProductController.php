@@ -187,11 +187,11 @@ class ProductController extends Controller
             'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
 
             // Variants
-            'variation' => 'required|array',
-            'variation.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
-            'variation.*.sku' => 'nullable|string|unique:product_variants,sku',
-            'variation.*.quantity' => 'nullable|integer|min:0',
-            // Images
+            'variants' => 'required|array',
+            'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
+            'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
+            'variants.*.quantity' => 'nullable|integer|min:0',
+            
             // 'images' => 'nullable|array',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
@@ -227,7 +227,7 @@ class ProductController extends Controller
         // ---------------------------------------------
         if (empty($validated['sku_prefix'])) {
             $category = Category::find($validated['category_id']);
-            $categoryName = strtoupper(substr($category->name, 0, 4)); // e.g., 'ELEC' from 'Electronics'
+            $categoryName = strtoupper($category->name); // e.g., 'ELEC' from 'Electronics'
             // Find the last product in this category
             $lastProduct = Product::where('category_id', $category->id)
                 ->whereNotNull('sku_prefix')
@@ -305,8 +305,8 @@ class ProductController extends Controller
         if ($validated['is_variant_product']) {
             // 🔹 Step 1: Create all product variants first
             $variants = [];
-            if (! empty($validated['variation'])) {
-                foreach ($validated['variation'] as $index => $v) {
+            if (! empty($validated['variants'])) {
+                foreach ($validated['variants'] as $index => $v) {
                     $variantValue = VariantValue::find($v['variant_value_id']);
                     $basePrefix = $product->sku_prefix;
                     $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
@@ -373,7 +373,7 @@ class ProductController extends Controller
             // 🔹 Non-variant product
             // ----------------------------
             $basePrefix = $product->sku_prefix;
-            $autoSku = strtoupper("{$basePrefix}-DEFAULT");
+            $autoSku = strtoupper($basePrefix);
 
             // Default variant entry (for consistency)
             $variant = ProductVariant::create([

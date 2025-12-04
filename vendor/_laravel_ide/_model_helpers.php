@@ -9069,6 +9069,8 @@ namespace App\Models {
      * @property int $id
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductBatch> $batches
      * @property-read int|null $batches_count
+     * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Product> $products
+     * @property-read int|null $products_count
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereName($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereEmail($value)
