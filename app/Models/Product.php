@@ -20,6 +20,7 @@ class Product extends Model
         'product_type_id',
         'category_id',
         'brand_id',
+        'supplier_id', // single supplier for each product 
         'unit_id',
         'unit_value',
         'base_unit_name',
@@ -53,6 +54,11 @@ class Product extends Model
     public function brand()
     {
         return $this->belongsTo(Brand::class);
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     public function unit()

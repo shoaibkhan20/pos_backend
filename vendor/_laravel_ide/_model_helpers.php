@@ -4814,6 +4814,7 @@ namespace App\Models {
      * @property string|null $base_unit_name
      * @property string|null $unit_value
      * @property mixed $unit_id
+     * @property mixed $supplier_id
      * @property mixed $brand_id
      * @property mixed $category_id
      * @property mixed $product_type_id
@@ -4823,6 +4824,7 @@ namespace App\Models {
      * @property-read \App\Models\ProductType $type
      * @property-read \App\Models\Category $category
      * @property-read \App\Models\Brand $brand
+     * @property-read \App\Models\Supplier $supplier
      * @property-read \App\Models\Unit $unit
      * @property-read \App\Models\UnitConversion $unitConversion
      * @property-read \App\Models\TaxType $taxType
@@ -4846,6 +4848,7 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereProductTypeId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereCategoryId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereBrandId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereSupplierId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereUnitId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereUnitValue($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Product>|Product whereBaseUnitName($value)

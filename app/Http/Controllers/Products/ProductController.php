@@ -251,6 +251,7 @@ class ProductController extends Controller
             'product_type_id' => $productType->id,
             'category_id' => $validated['category_id'],
             'brand_id' => $validated['brand_id'] ?? null,
+            'supplier_id' => $validated['supplier_id'] ?? null,
             'unit_id' => $unit->id ?? null,
             'unit_value' => $validated['unit_value'] ?? null,
             'base_unit_name' => strtolower($validated['base_unit_name'] ?? null),
@@ -345,7 +346,7 @@ class ProductController extends Controller
                 'lot_number' => $validated['lot_number'] ?? null,
                 'manufacture_date' => null,
                 'expiry_date' => null,
-                'supplier_id' => $validated['supplier_id'] ?? null,
+                // 'supplier_id' => $validated['supplier_id'] ?? null,
                 'received_by' => auth()->id(),
                 'received_date' => now(),
                 'status' => 'active',
@@ -396,7 +397,7 @@ class ProductController extends Controller
                 'manufacture_date' => null,
                 'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
-                'supplier_id' => $validated['supplier_id'] ?? null,
+                // 'supplier_id' => $validated['supplier_id'] ?? null,
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
                 'rack_number' => $validated['rack_number'] ?? null,
                 'base_price' => $validated['base_price'] ?? null,
@@ -438,7 +439,7 @@ class ProductController extends Controller
                     'id', 'product_id', 'batch_number', 'has_variation',
                     'warehouse_location', 'rack_number', 'lot_number',
                     'manufacture_date', 'expiry_date', 'created_at',
-                    'quantity', 'base_price', 'supplier_id'
+                    'quantity', 'base_price'
                 )->with([
                     'batchVariants' => function ($q) {
                         $q->select(
@@ -451,7 +452,7 @@ class ProductController extends Controller
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
-                'brand_id', 'unit_id', 'base_unit_name', 'base_unit_value',
+                'brand_id', 'unit_id','supplier_id','base_unit_name', 'base_unit_value',
                 'description', 'tax_type_id', 'applicable_tax',
                 'article_number', 'book_number', 'is_variant_product', 'barcode',
             ])
@@ -469,6 +470,7 @@ class ProductController extends Controller
             'is_variant_product' => $product->is_variant_product,
             'applicable_tax' => (float) $product->applicable_tax,
             'brand' => optional($product->brand)->name,
+            'supplier'=>optional($product->supplier)->name,
             'category' => optional($product->category)->name,
             'unit' => optional($product->unit)->name,
             'base_unit_name' => $product->base_unit_name ?? null,
@@ -533,7 +535,6 @@ class ProductController extends Controller
                     'rack_number' => $batch->rack_number,
                     'base_price' => $avgPrice ?? $batch->base_price,
                     'lot_number' => $batch->lot_number,
-                    'supplier_id' => $batch->supplier_id,
                     'created_at' => $batch->created_at,
                 ]);
             } else {
@@ -549,7 +550,6 @@ class ProductController extends Controller
                     'rack_number' => $batch->rack_number,
                     'base_price' => $batch->base_price,
                     'lot_number' => $batch->lot_number,
-                    'supplier_id' => $batch->supplier_id,
                     'created_at' => $batch->created_at,
                 ]);
             }
