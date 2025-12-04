@@ -1,7 +1,6 @@
 <?php
 
 // bootstrap/app.php
-
 use App\Http\Middleware\AuthenticateAPI;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,7 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     $statusCode = 422;
                     // Extract the first validation error cleanly
                     $firstError = collect($e->errors())->flatten()->first();
-                    $message = 'Validation failed: '.$firstError;
+                    $message = $firstError;
 
                     $errors = $e->errors();
                 } elseif ($e instanceof AuthenticationException) {

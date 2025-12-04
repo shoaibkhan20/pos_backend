@@ -50,7 +50,7 @@ class ProductController extends Controller
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
-                'brand_id', 'unit_id','supplier_id', 'description', 'tax_type_id',
+                'brand_id', 'unit_id', 'supplier_id', 'description', 'tax_type_id',
                 'applicable_tax', 'is_variant_product', 'barcode',
                 'base_unit_name', 'base_unit_value',
             ])
@@ -187,10 +187,10 @@ class ProductController extends Controller
             'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
 
             // Variants
-            'variants' => 'nullable|array',
-            'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
-            'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
-            'variants.*.quantity' => 'nullable|integer|min:0',
+            'variation' => 'required|array',
+            'variation.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
+            'variation.*.sku' => 'nullable|string|unique:product_variants,sku',
+            'variation.*.quantity' => 'nullable|integer|min:0',
             // Images
             // 'images' => 'nullable|array',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -305,32 +305,34 @@ class ProductController extends Controller
         if ($validated['is_variant_product']) {
             // 🔹 Step 1: Create all product variants first
             $variants = [];
-            foreach ($validated['variants'] as $index => $v) {
-                $variantValue = VariantValue::find($v['variant_value_id']);
-                $basePrefix = $product->sku_prefix;
-                $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
-                $autoSku = "{$basePrefix}-{$variantSlug}";
+            if (! empty($validated['variation'])) {
+                foreach ($validated['variation'] as $index => $v) {
+                    $variantValue = VariantValue::find($v['variant_value_id']);
+                    $basePrefix = $product->sku_prefix;
+                    $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
+                    $autoSku = "{$basePrefix}-{$variantSlug}";
 
-                $variant = ProductVariant::create([
-                    'product_id' => $product->id,
-                    'variant_value_id' => $v['variant_value_id'],
-                    'sku' => $autoSku,
-                    'is_active' => true,
-                ]);
+                    $variant = ProductVariant::create([
+                        'product_id' => $product->id,
+                        'variant_value_id' => $v['variant_value_id'],
+                        'sku' => $autoSku,
+                        'is_active' => true,
+                    ]);
 
-                // Create inventory entry
-                Inventory::create([
-                    'variant_id' => $variant->id,
-                    'current_stock' => $v['quantity'] ?? 0,
-                    'low_stock_threshold' => 5,
-                    'reorder_level' => 10,
-                    'last_restocked' => now(),
-                ]);
+                    // Create inventory entry
+                    Inventory::create([
+                        'variant_id' => $variant->id,
+                        'current_stock' => $v['quantity'] ?? 0,
+                        'low_stock_threshold' => 5,
+                        'reorder_level' => 10,
+                        'last_restocked' => now(),
+                    ]);
 
-                $variants[] = [
-                    'model' => $variant,
-                    'quantity' => $v['quantity'] ?? 0,
-                ];
+                    $variants[] = [
+                        'model' => $variant,
+                        'quantity' => $v['quantity'] ?? 0,
+                    ];
+                }
             }
 
             // 🔹 Step 2: Create ONE ProductBatch for the product
@@ -453,7 +455,7 @@ class ProductController extends Controller
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
-                'brand_id', 'unit_id','supplier_id','base_unit_name', 'base_unit_value',
+                'brand_id', 'unit_id', 'supplier_id', 'base_unit_name', 'base_unit_value',
                 'description', 'tax_type_id', 'applicable_tax',
                 'article_number', 'book_number', 'is_variant_product', 'barcode',
             ])
@@ -471,7 +473,7 @@ class ProductController extends Controller
             'is_variant_product' => $product->is_variant_product,
             'applicable_tax' => (float) $product->applicable_tax,
             'brand' => optional($product->brand)->name,
-            'supplier'=>optional($product->supplier)->name,
+            'supplier' => optional($product->supplier)->name,
             'category' => optional($product->category)->name,
             'unit' => optional($product->unit)->name,
             'base_unit_name' => $product->base_unit_name ?? null,
