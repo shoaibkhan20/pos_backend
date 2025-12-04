@@ -50,7 +50,7 @@ class ProductController extends Controller
         ])
             ->select([
                 'id', 'name', 'sku_prefix', 'product_type_id', 'category_id',
-                'brand_id', 'unit_id', 'description', 'tax_type_id',
+                'brand_id', 'unit_id','supplier_id', 'description', 'tax_type_id',
                 'applicable_tax', 'is_variant_product', 'barcode',
                 'base_unit_name', 'base_unit_value',
             ])
@@ -67,6 +67,7 @@ class ProductController extends Controller
                     'applicable_tax' => $product->applicable_tax,
                     'brand' => optional($product->brand)->name,
                     'category' => optional($product->category)->name,
+                    'supplier' => optional($product->supplier)->name,
                     'unit' => optional($product->unit)->name,
                     'unit_abbreviation' => optional($product->unit)->abbreviation,
                     'base_unit_name' => $product->base_unit_name,
