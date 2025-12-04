@@ -49,7 +49,7 @@ class ProductBatchController extends Controller
             'lot_number' => 'nullable|string',
             'manufacture_date' => 'nullable|date',
             'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
-            'quantity' => 'nullable|integer|min:0',
+            'quantity' => 'quantity|integer|min:0',
             'purchase_price' => 'nullable|numeric|min:0',
             'selling_price' => 'nullable|numeric|min:0',
             'applicable_tax' => 'nullable|numeric|min:0|max:100',
