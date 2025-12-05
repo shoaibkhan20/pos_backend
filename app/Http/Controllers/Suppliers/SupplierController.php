@@ -18,7 +18,7 @@ class SupplierController extends Controller
             $query->where('status', $status);
         }
 
-        $suppliers = $query->get()->makeHidden(['created_at', 'updated_at']);
+        $suppliers = $query->get()->makeHidden(['created_at', 'updated_at','deleted_at']);
 
         return response()->json([
             'success' => true,
@@ -32,6 +32,7 @@ class SupplierController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
+            'status'=>'sometimes|nullable|string|in:active,inactive,archived',
             'email' => 'nullable|email|unique:suppliers,email',
             'phone' => 'nullable|string|max:20|unique:suppliers,phone',
             'whatsapp_contact' => 'nullable|string|max:20',
@@ -63,6 +64,7 @@ class SupplierController extends Controller
     {
         $request->validate([
             'name' => 'sometimes|required|string|max:255',
+            'status'=>'sometimes|nullable|string|in:active,inactive,archived',
             'email' => 'sometimes|nullable|email|unique:suppliers,email,'.$supplier->id,
             'phone' => 'sometimes|nullable|string|max:20|unique:suppliers,phone,'.$supplier->id,
             'whatsapp_contact' => 'sometimes|nullable|string|max:20',
