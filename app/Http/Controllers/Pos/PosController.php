@@ -370,7 +370,7 @@ class PosController extends Controller
                 CustomerLedgerTransaction::create([
                     'customer_id' => $customer->id,
                     'sale_id' => $sale->id,
-                    'type' => $balanceChange >= 0 ? 'credit' : 'debit', // credit = overpaid, debit = owes
+                    'type' => $balanceChange >= 0 ? 'debit' : 'credit', // credit = overpaid, debit = owes
                     'amount' => abs($balanceChange),
                     'balance_after' => $ledger->balance,
                     'remarks' => $balanceChange >= 0
