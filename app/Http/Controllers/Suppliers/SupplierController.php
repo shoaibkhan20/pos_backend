@@ -8,9 +8,17 @@ use Illuminate\Http\Request;
 
 class SupplierController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $suppliers = Supplier::all()->makeHidden(['created_at', 'updated_at']);
+        $query = Supplier::query();
+        // Default to active if no status is provided
+        $status = $request->query('status', 'active');
+        // Only apply filter if the value is valid
+        if (in_array($status, ['active', 'inactive', 'archived'])) {
+            $query->where('status', $status);
+        }
+
+        $suppliers = $query->get()->makeHidden(['created_at', 'updated_at']);
 
         return response()->json([
             'success' => true,
@@ -61,12 +69,27 @@ class SupplierController extends Controller
             'company_name' => 'sometimes|nullable|string|max:255',
             'address' => 'sometimes|nullable|string',
         ]);
-
         $supplier->update($request->all());
 
         return response()->json([
             'success' => true,
             'message' => 'Supplier updated successfully',
+            'data' => $supplier,
+            'errors' => null,
+        ]);
+    }
+
+    public function updateStatus(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'status' => 'required|in:active,inactive,archived',
+        ]);
+        $supplier = Supplier::findOrFail($id);
+        $supplier->status = $validated['status'];
+        $supplier->save();
+        return response()->json([
+            'success' => true,
+            'message' => 'Supplier status updated successfully',
             'data' => $supplier,
             'errors' => null,
         ]);
@@ -97,6 +120,7 @@ class SupplierController extends Controller
     public function forceDelete($id)
     {
         Supplier::withTrashed()->findOrFail($id)->forceDelete();
+
         return response()->json([
             'success' => true,
             'message' => 'Supplier permanently deleted',

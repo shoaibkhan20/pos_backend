@@ -1,27 +1,26 @@
 <?php
 
-use App\Http\Controllers\Pos\InvoiceController;
-use App\Http\Controllers\Products\InventoryController;
-use App\Http\Controllers\Users\AuthController;
-use App\Http\Controllers\Users\UserController;
-use App\Http\Controllers\Users\RolePermissionController;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Customers\CustomerTypeController;
-use App\Http\Controllers\Products\BrandController;
-use App\Http\Controllers\Products\CategoryController;
 use App\Http\Controllers\Expenses\ExpenseController;
 use App\Http\Controllers\Expenses\ExpenseTypeController;
+use App\Http\Controllers\Pos\InvoiceController;
+use App\Http\Controllers\Pos\PosController;
+use App\Http\Controllers\Products\BrandController;
+use App\Http\Controllers\Products\CategoryController;
+use App\Http\Controllers\Products\InventoryController;
 use App\Http\Controllers\Products\ProductBatchController;
 use App\Http\Controllers\Products\ProductController;
 use App\Http\Controllers\Products\ProductTypeController;
 use App\Http\Controllers\Products\TaxTypeController;
 use App\Http\Controllers\Products\UnitController;
-use App\Http\Controllers\Settings\SettingController;
-use App\Http\Controllers\Settings\PaymentOptionController;
-use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Products\VariantAttributeController;
-use App\Http\Controllers\Pos\PosController;
-
+use App\Http\Controllers\Settings\PaymentOptionController;
+use App\Http\Controllers\Settings\SettingController;
+use App\Http\Controllers\Suppliers\SupplierController;
+use App\Http\Controllers\Users\AuthController;
+use App\Http\Controllers\Users\RolePermissionController;
+use App\Http\Controllers\Users\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -76,7 +75,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/pos/sell', [PosController::class, 'sell']);
     Route::get('/pos/sales', [PosController::class, 'sales']);
 
-    //invoices
+    // invoices
     Route::apiResource('invoices', InvoiceController::class);
 
     // Expenses
@@ -93,7 +92,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // Suppliers
     Route::apiResource('/suppliers', SupplierController::class);
+    Route::patch('/suppliers/{id}/status', [SupplierController::class, 'updateStatus']);
 
     // INVENTORY
-    Route::get('/inventory-report',[InventoryController::class,'inventoryReport']);
+    Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
 });

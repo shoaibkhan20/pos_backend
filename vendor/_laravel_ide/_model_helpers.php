@@ -9065,6 +9065,7 @@ namespace App\Models {
      * @property string|null $whatsapp_contact
      * @property string|null $phone
      * @property string|null $email
+     * @property mixed $status
      * @property string $name
      * @property int $id
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ProductBatch> $batches
@@ -9073,6 +9074,7 @@ namespace App\Models {
      * @property-read int|null $products_count
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereName($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereStatus($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereEmail($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier wherePhone($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Supplier>|Supplier whereWhatsappContact($value)
