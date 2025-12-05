@@ -187,11 +187,12 @@ class ProductController extends Controller
             'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
 
             // Variants
-            'variants' => 'required|array',
+            // Variants
+            'variants' => 'required_if:is_variant_product,true|array',
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
-            
+
             // 'images' => 'nullable|array',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
