@@ -1,8 +1,8 @@
 <?php
 
 namespace App\Http\Controllers\Products;
-use App\Http\Controllers\Controller;
 
+use App\Http\Controllers\Controller;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductBatch;
@@ -11,6 +11,7 @@ use App\Models\StockMovement;
 use App\Models\VariantValue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProductBatchController extends Controller
 {
@@ -49,7 +50,7 @@ class ProductBatchController extends Controller
             'lot_number' => 'nullable|string',
             'manufacture_date' => 'nullable|date',
             'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
-            'quantity' => 'quantity|integer|min:0',
+            'quantity' => 'nullable|integer|min:0',
             'purchase_price' => 'nullable|numeric|min:0',
             'selling_price' => 'nullable|numeric|min:0',
             'applicable_tax' => 'nullable|numeric|min:0|max:100',
@@ -58,7 +59,7 @@ class ProductBatchController extends Controller
             'received_by' => 'nullable|exists:users,id',
             'status' => 'nullable|string',
             'remarks' => 'nullable|string',
-            'attribute_id'=> 'nullable',
+            'attribute_id' => 'nullable',
             'variants' => 'nullable|array',
         ]);
 
@@ -101,7 +102,7 @@ class ProductBatchController extends Controller
         $totalQuantity = 0;
         if ($hasVariants) {
             foreach ($validated['variants'] as $v) {
-                $variant = $this->resolveVariant($product, $v , $validated['attribute_id']);
+                $variant = $this->resolveVariant($product, $v, $validated['attribute_id']);
                 $batchVariant = $batch->Batchvariants()->create([
                     'variant_id' => $variant->id,
                     'quantity' => $v['quantity'],
@@ -248,35 +249,60 @@ class ProductBatchController extends Controller
      */
     protected function resolveVariant($product, array $v, ?int $parentAttributeId = null)
     {
-        // Step 1️⃣ — Determine attribute_id
-        $attributeId = $parentAttributeId;
+        try {
+            // Step 1 — Validate Required Inputs
+            $attributeId = $parentAttributeId ?? $v['attribute_id'] ?? null;
 
-        if (empty($attributeId) || empty($v['variant_value'])) {
-            throw new \Exception('Both attribute_id and variant_value are required (either in variant or parent).');
-        }
+            if (empty($attributeId)) {
+                throw ValidationException::withMessages([
+                    'attribute_id' => ['The attribute_id field is required.'],
+                ]);
+            }
 
-        // Step 2️⃣ — Find or create the variant value (global)
-        $variantValue = VariantValue::firstOrCreate([
-            'attribute_id' => $attributeId,
-            'value' => $v['variant_value'],
-        ]);
+            if (empty($v['variant_value'])) {
+                throw ValidationException::withMessages([
+                    'variant_value' => ['The variant_value field is required.'],
+                ]);
+            }
 
-        // Step 3️⃣ — Check if product variant exists
-        $variant = ProductVariant::where('product_id', $product->id)
-            ->where('variant_value_id', $variantValue->id)
-            ->first();
-
-        // Step 4️⃣ — Create new variant if missing
-        if (! $variant) {
-            $variant = ProductVariant::create([
-                'product_id' => $product->id,
-                'variant_value_id' => $variantValue->id,
-                'sku' => $product->sku_prefix.'-'.strtoupper(substr($variantValue->value, 0, 3)).rand(100, 999),
-                'is_active' => true,
+            // Step 2 — Find or Create Variant Value
+            $variantValue = VariantValue::firstOrCreate([
+                'attribute_id' => $attributeId,
+                'value' => $v['variant_value'],
             ]);
-        }
 
-        return $variant;
+            if (! $variantValue) {
+                throw new \RuntimeException('Failed to create or retrieve the variant value.');
+            }
+
+            // Step 3 — Locate Existing Product Variant
+            $variant = ProductVariant::where('product_id', $product->id)
+                ->where('variant_value_id', $variantValue->id)
+                ->first();
+
+            // Step 4 — Create variant if missing
+            if (! $variant) {
+                $variant = ProductVariant::create([
+                    'product_id' => $product->id,
+                    'variant_value_id' => $variantValue->id,
+                    'sku' => $product->sku_prefix.'-'
+                        .strtoupper(substr($variantValue->value, 0, 3))
+                        .rand(100, 999),
+                    'is_active' => true,
+                ]);
+
+                if (! $variant) {
+                    throw new \RuntimeException('Failed to create product variant.');
+                }
+            }
+
+            return $variant;
+
+        } catch (\Throwable $e) {
+            // Re-throw so your global API exception handler
+            // can generate uniform API responses for the mobile app.
+            throw $e;
+        }
     }
 
     /**
