@@ -18,12 +18,31 @@ class SupplierController extends Controller
             $query->where('status', $status);
         }
 
-        $suppliers = $query->get()->makeHidden(['created_at', 'updated_at','deleted_at']);
+        // Eager load account relationship
+        $suppliers = $query->with('account')->get()->makeHidden(['created_at', 'updated_at', 'deleted_at']);
+
+        // Map suppliers to include account details safely
+        $data = $suppliers->map(function ($supplier) {
+            return [
+                'id' => $supplier->id,
+                'name' => $supplier->name,
+                'status' => $supplier->status,
+                'email' => $supplier->email,
+                'phone' => $supplier->phone,
+                'company_name' => $supplier->company_name,
+                'address' => $supplier->address,
+                'account' => $supplier->account ? [
+                    'supplier_account_id' => $supplier->account->id,
+                    'balance' => $supplier->account->balance,
+                    'created_at' => $supplier->account->created_at->format('Y-m-d H:i:s'),
+                ] : null,
+            ];
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Suppliers fetched successfully',
-            'data' => $suppliers,
+            'data' => $data,
             'errors' => null,
         ]);
     }
@@ -32,7 +51,7 @@ class SupplierController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'status'=>'sometimes|nullable|string|in:active,inactive,archived',
+            'status' => 'sometimes|nullable|string|in:active,inactive,archived',
             'email' => 'nullable|email|unique:suppliers,email',
             'phone' => 'nullable|string|max:20|unique:suppliers,phone',
             'whatsapp_contact' => 'nullable|string|max:20',
@@ -64,7 +83,7 @@ class SupplierController extends Controller
     {
         $request->validate([
             'name' => 'sometimes|required|string|max:255',
-            'status'=>'sometimes|nullable|string|in:active,inactive,archived',
+            'status' => 'sometimes|nullable|string|in:active,inactive,archived',
             'email' => 'sometimes|nullable|email|unique:suppliers,email,'.$supplier->id,
             'phone' => 'sometimes|nullable|string|max:20|unique:suppliers,phone,'.$supplier->id,
             'whatsapp_contact' => 'sometimes|nullable|string|max:20',
@@ -89,6 +108,7 @@ class SupplierController extends Controller
         $supplier = Supplier::findOrFail($id);
         $supplier->status = $validated['status'];
         $supplier->save();
+
         return response()->json([
             'success' => true,
             'message' => 'Supplier status updated successfully',

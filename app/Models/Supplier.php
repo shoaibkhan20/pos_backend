@@ -28,4 +28,42 @@ class Supplier extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /**
+     * Supplier has one account (current balance container)
+     */
+    public function account()
+    {
+        return $this->hasOne(SupplierAccount::class);
+    }
+
+    /**
+     * All transactions affecting this supplier (via account)
+     */
+    public function transactions()
+    {
+        return $this->hasManyThrough(
+            SupplierAccountTransaction::class,
+            SupplierAccount::class,
+            'supplier_id',             // Foreign key on SupplierAccount
+            'supplier_account_id',     // Foreign key on SupplierAccountTransaction
+            'id',                      // Local key on Supplier
+            'id'                       // Local key on SupplierAccount
+        );
+    }
+
+    /**
+     * Optional: all payments made to this supplier (via account)
+     */
+    public function payments()
+    {
+        return $this->hasManyThrough(
+            SupplierPayment::class,
+            SupplierAccount::class,
+            'supplier_id',           // Foreign key on SupplierAccount
+            'supplier_account_id',   // Foreign key on SupplierPayment
+            'id',                    // Local key on Supplier
+            'id'                     // Local key on SupplierAccount
+        );
+    }
 }

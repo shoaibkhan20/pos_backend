@@ -18,6 +18,7 @@ use App\Http\Controllers\Products\VariantAttributeController;
 use App\Http\Controllers\Settings\PaymentOptionController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Suppliers\SupplierController;
+use App\Http\Controllers\Suppliers\SupplierPaymentsController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\RolePermissionController;
 use App\Http\Controllers\Users\UserController;
@@ -93,6 +94,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Suppliers
     Route::apiResource('/suppliers', SupplierController::class);
     Route::patch('/suppliers/{id}/status', [SupplierController::class, 'updateStatus']);
+    // Supplier Payments
+    // List all payments (optionally filtered by supplier_id via query)
+    Route::get('supplier-payments', [SupplierPaymentsController::class, 'index']);
+    // Create a new payment
+    Route::post('supplier-payments', [SupplierPaymentsController::class, 'store']);
+
+    // Show a specific payment and ensure it belongs to a supplier
+    Route::get('supplier-payments/{supplierId}', [SupplierPaymentsController::class, 'show']);
 
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
