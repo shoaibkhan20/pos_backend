@@ -20,12 +20,12 @@ class CustomerController extends Controller
                 'id' => $customer->id,
                 'name' => $customer->name,
                 'phone' => $customer->phone,
-                'email' => $customer->email,
-                'address' => $customer->address,
-                'ntn' => $customer->ntn,
+                'email' => $customer->email ?? null,
+                'address' => $customer->address ?? "--",
+                'ntn' => $customer->ntn ?? "--",
                 'type' => $customer->type ? $customer->type->name : null,
                 'created_at' => $customer->created_at,
-                'ledger' => $customer->ledger,
+                'ledger' => $customer->ledger ?? null,
             ];
         });
 

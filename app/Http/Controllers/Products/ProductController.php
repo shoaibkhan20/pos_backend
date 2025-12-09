@@ -443,7 +443,7 @@ class ProductController extends Controller
                     'id', 'product_id', 'batch_number', 'has_variation',
                     'warehouse_location', 'rack_number', 'lot_number',
                     'manufacture_date', 'expiry_date', 'created_at',
-                    'quantity', 'base_price'
+                    'quantity', 'base_price' , 'purchase_price'
                 )->with([
                     'batchVariants' => function ($q) {
                         $q->select(
@@ -538,6 +538,7 @@ class ProductController extends Controller
                     'warehouse_location' => $batch->warehouse_location,
                     'rack_number' => $batch->rack_number,
                     'base_price' => $avgPrice ?? $batch->base_price,
+                    'purchase_price' => $avgPrice ?? $batch->purchase_price,
                     'lot_number' => $batch->lot_number,
                     'created_at' => $batch->created_at,
                 ]);
@@ -553,6 +554,7 @@ class ProductController extends Controller
                     'warehouse_location' => $batch->warehouse_location,
                     'rack_number' => $batch->rack_number,
                     'base_price' => $batch->base_price,
+                    'purchase_price' => $batch->purchase_price,
                     'lot_number' => $batch->lot_number,
                     'created_at' => $batch->created_at,
                 ]);
