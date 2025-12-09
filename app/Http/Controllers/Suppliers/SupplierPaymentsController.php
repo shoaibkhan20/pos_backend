@@ -22,33 +22,23 @@ class SupplierPaymentsController extends Controller
         try {
             // Optional filter by supplier
             $supplierId = $request->query('supplier_id');
-
             $query = SupplierAccount::with('supplier');
-
             if ($supplierId) {
                 $query->where('supplier_id', $supplierId);
             }
-
             // Get all supplier accounts
             $accounts = $query->get();
-
             // Map to summary
             $data = $accounts->map(function ($account) {
                 // Sum of all payments for this account
-                $totalPaid = $account->payments()->sum('amount');
-
                 return [
                     'supplier_account_id' => $account->id,
                     'supplier_id' => $account->supplier->id,
                     'supplier_name' => $account->supplier->name,
-                    'total_paid' => $totalPaid,
                     'current_balance' => $account->balance,
                     'last_payment_date' => $account->payments()->latest('payment_date')->value('payment_date'),
-                    'last_payment_amount' => $account->payments()->latest('payment_date')->value('amount'),
-                    'created_at' => $account->created_at->format('Y-m-d H:i:s'),
                 ];
             });
-
             return response()->json([
                 'success' => true,
                 'message' => 'Supplier payments summary fetched successfully.',
@@ -154,7 +144,6 @@ class SupplierPaymentsController extends Controller
                                             : null,
                     ];
                 }
-
                 return $data;
             });
 
