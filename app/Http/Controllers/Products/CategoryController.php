@@ -20,7 +20,7 @@ class CategoryController extends Controller
             return [
                 'id' => $category->id,
                 'name' => $category->name,
-                'created_at' => $category->created_at ? $category->created_at->format('Y-m-d H:i:s') : null,
+                'created_at' => $category->created_at ? $category->created_at->format('Y-m-d') : null,
                 'created_by' => $category->creator ? $category->creator->name : 'N/A',
             ];
         });
