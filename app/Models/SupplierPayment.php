@@ -28,4 +28,10 @@ class SupplierPayment extends Model
     {
         return $this->belongsTo(SupplierAccountTransaction::class, 'id', 'supplier_payment_id');
     }
+
+
+    public function purchase()
+    {
+        return $this->belongsTo(Purchase::class);
+    }
 }

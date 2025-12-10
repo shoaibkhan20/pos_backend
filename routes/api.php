@@ -15,6 +15,7 @@ use App\Http\Controllers\Products\ProductTypeController;
 use App\Http\Controllers\Products\TaxTypeController;
 use App\Http\Controllers\Products\UnitController;
 use App\Http\Controllers\Products\VariantAttributeController;
+use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\PaymentOptionController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Suppliers\SupplierController;
@@ -103,6 +104,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Show a specific payment and ensure it belongs to a supplier
     Route::get('supplier-payments/{supplierId}', [SupplierPaymentsController::class, 'show']);
 
+    // PURCHASES
+    Route::post('/purchases',[PurchaseController::class,'store']);
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
 });

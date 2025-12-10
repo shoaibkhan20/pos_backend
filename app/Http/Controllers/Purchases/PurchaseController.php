@@ -1,0 +1,381 @@
+<?php
+
+namespace App\Http\Controllers\Purchases;
+
+use App\Http\Controllers\Controller;
+use App\Http\Services\SupplierLedgerService;
+use App\Models\Product;
+use App\Models\ProductBatch;
+use App\Models\Purchase;
+use App\Models\PurchaseItem;
+use App\Models\StockMovement;
+use App\Models\SupplierAccount;
+use App\Models\SupplierPayment;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class PurchaseController extends Controller
+{
+    protected SupplierLedgerService $ledgerService;
+
+    public function __construct(SupplierLedgerService $ledgerService)
+    {
+        $this->ledgerService = $ledgerService;
+    }
+    /**
+     * Store a new purchase with items, create batches and update inventory.
+     */
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'supplier_id' => 'required|exists:suppliers,id',
+    //         'invoice_number' => 'nullable|string|max:255',
+    //         'purchase_date' => 'required|date',
+    //         'purchase_status'=>'nullable|in:received,ordered,pending',
+    //         'payment_status'=>'nullable|in:paid,partial,pending',
+    //         'items' => 'required|array|min:1',
+    //         'items.*.product_id' => 'required|exists:products,id',
+    //         'items.*.variant_id' => 'nullable|integer',
+    //         'items.*.quantity' => 'required|integer|min:1',
+    //         'items.*.purchase_price' => 'required|numeric|min:0',
+    //         'items.*.sale_price' => 'nullable|numeric|min:0',
+    //         'items.*.tax_percent' => 'nullable|numeric|min:0',
+    //         'items.*.batch_number' => 'nullable|string|max:100',
+    //         'items.*.warehouse_location' => 'nullable|string|max:255',
+    //         'items.*.rack_number' => 'nullable|string|max:255',
+    //         'items.*.base_price' => 'nullable|numeric',
+    //         'items.*.lot_number' => 'nullable|string|max:255',
+    //         'items.*.manufacture_date' => 'nullable|date',
+    //         'items.*.expiry_date' => 'nullable|date',
+    //         'items.*.received_date' => 'nullable|date',
+    //         'items.*.received_by' => 'nullable|integer|exists:users,id',
+    //         'items.*.remarks' => 'nullable|string',
+    //         'items.*.status' => 'nullable|in:ordered,received,returned',
+    //         'payments'=>'nullable|array',
+    //         'payments.*.amount'=>'required|numeric|min:0.01',
+    //         'payments.*.payment_date'=>'required|date',
+    //         'payments.*.payment_method'=>'required|in:cash,bank_transfer,cheque,mobile_wallet',
+    //         'payments.*.notes'=>'nullable|string',
+    //         'payments.*.receipt_image'=>'nullable|image|mimes:jpeg,png,jpg,pdf|max:2048',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         // Create Purchase
+    //         $purchase = Purchase::create([
+    //             'supplier_id' => $validated['supplier_id'],
+    //             'invoice_number' => $validated['invoice_number'] ?? null,
+    //             'invoice_date' => $validated['purchase_date'],
+    //             'total_amount' => 0,
+    //             // 'total_tax' => 0,
+    //             'status' => $validated['purchase_status'] ?? 'received',
+    //             'payment_status' => $validated['purchase_status'] ?? 'pending',
+    //         ]);
+
+    //         $user = $request->user();
+    //         $totalAmount = 0;
+
+    //         foreach ($validated['items'] as $item) {
+    //             $product = Product::findOrFail($item['product_id']);
+    //             // Batch number
+    //             $prefix = 'B'.now()->format('md');
+    //             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+    //             $batchNumber = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+    //             $batchNumToUse = $item['batch_number'] ?? $batchNumber;
+    //             // Determine if product has variants
+    //             $hasVariants = ! empty($validated['variant_id']);
+    //             // Create batch
+    //             $batch = ProductBatch::create([
+    //                 'product_id' => $product->id,
+    //                 'has_variation' => $hasVariants,
+    //                 'batch_number' => $batchNumToUse,
+    //                 'warehouse_location' => $item['warehouse_location'] ?? null,
+    //                 'rack_number' => $item['rack_number'] ?? null,
+    //                 'base_price' => $item['base_price'] ?? $item['purchase_price'],
+    //                 'lot_number' => $item['lot_number'] ?? null,
+    //                 'manufacture_date' => $item['manufacture_date'] ?? null,
+    //                 'expiry_date' => $item['expiry_date'] ?? null,
+    //                 'quantity' => $hasVariants ? 0 : $item['quantity'],
+    //                 'purchase_price' => $item['purchase_price'],
+    //                 'selling_price' => $item['sale_price'] ?? null,
+    //                 'applicable_tax' => $item['tax_percent'] ?? 0,
+    //                 'supplier_id' => $validated['supplier_id'],
+    //                 'received_date' => $item['received_date'] ?? $validated['purchase_date'],
+    //                 'received_by' => $item['received_by'] ?? $user->id,
+    //                 'status' => 'active',
+    //                 'remarks' => $item['remarks'] ?? null,
+    //                 'has_variations' => $hasVariants,
+    //             ]);
+    //             $qty = $item['quantity'];
+    //             $unitPrice = $item['purchase_price'];
+    //             $taxPercent = $item['tax_percent'] ?? 0;
+    //             // $lineTax = round(($unitPrice * $qty) * ($taxPercent / 100), 2);
+    //             // $lineSubtotal = round(($unitPrice * $qty) + $lineTax, 2);
+    //             // Create Purchase Item
+    //             $purchaseItem = PurchaseItem::create([
+    //                 'purchase_id' => $purchase->id,
+    //                 'product_id' => $product->id,
+    //                 'batch_id' => $batch->id,
+    //                 'quantity' => $qty,
+    //                 'purchase_price' => $unitPrice,
+    //                 'sale_price' => $item['sale_price'] ?? 0,
+    //                 'tax_percent' => $taxPercent,
+    //                 // 'subtotal' => $lineSubtotal,
+    //                 'status' => $item['status'] ?? 'received',
+    //             ]);
+    //             // Determine variant_id for StockMovement
+    //             $variantId = $item['variant_id'] ?? null;
+    //             if (empty($variantId) && !$product->is_variant_product) {
+    //                 $variantId = $product->variants->first()->id;
+    //             }
+    //             // Create Stock Movement (auto-increments stock)
+    //             StockMovement::create([
+    //                 'variant_id' => $variantId,
+    //                 'movement_type' => 'in',
+    //                 'quantity' => $qty,
+    //                 'reference_type' => ProductBatch::class,
+    //                 'reference_id' => $batch->id,
+    //             ]);
+
+    //             $totalAmount += $unitPrice * $qty;
+    //         }
+
+    //         // Update purchase totals
+    //         $purchase->total_amount = $totalAmount;
+    //         // $purchase->status = 'pending';
+    //         $purchase->save();
+
+    //         DB::commit();
+
+    //         return response()->json([
+    //             'success' => true,
+    //             'message' => 'Purchase created successfully.',
+    //             'data' => ['purchase' => $purchase->load(['products.product', 'products.batch', 'supplier'])],
+    //             'errors' => [],
+    //         ], 201);
+
+    //     } catch (\Throwable $e) {
+    //         DB::rollBack();
+
+    //         return response()->json([
+    //             'success' => false,
+    //             'message' => 'Failed to create purchase.',
+    //             'data' => null,
+    //             'errors' => [$e->getMessage()],
+    //         ], 500);
+    //     }
+    // }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'supplier_id' => 'required|exists:suppliers,id',
+            'invoice_number' => 'nullable|string|max:255',
+            'purchase_date' => 'required|date',
+            'purchase_status' => 'nullable|in:received,ordered,pending',
+            'payment_status' => 'nullable|in:paid,partial,pending',
+
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.variant_id' => 'nullable|integer',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.purchase_price' => 'nullable|numeric|min:0',
+            'items.*.sale_price' => 'nullable|numeric|min:0',
+            'items.*.tax_percent' => 'nullable|numeric|min:0',
+
+            'items.*.batch_number' => 'nullable|string|max:100',
+            'items.*.warehouse_location' => 'nullable|string|max:255',
+            'items.*.rack_number' => 'nullable|string|max:255',
+            'items.*.base_price' => 'nullable|numeric',
+            'items.*.lot_number' => 'nullable|string|max:255',
+            'items.*.manufacture_date' => 'nullable|date',
+            'items.*.expiry_date' => 'nullable|date',
+            'items.*.received_date' => 'nullable|date',
+            'items.*.received_by' => 'nullable|integer|exists:users,id',
+            'items.*.remarks' => 'nullable|string',
+            'items.*.status' => 'nullable|in:ordered,received,pending',
+
+            'payment' => 'nullable|array',
+            'payment.amount' => 'required_with:payment|numeric|min:0.01',
+            'payment.payment_date' => 'required_with:payment|date',
+            'payment.payment_method' => 'required_with:payment|in:cash,bank_transfer,cheque,mobile_wallet',
+            'payment.notes' => 'nullable|string',
+            'payment.receipt_image' => 'nullable|image|mimes:jpeg,png,jpg,pdf|max:2048',
+        ]);
+
+        DB::beginTransaction();
+
+        try {
+            // -----------------------------------
+            // 1) CREATE PURCHASE
+            // -----------------------------------
+            $purchase = Purchase::create([
+                'supplier_id' => $validated['supplier_id'],
+                'invoice_number' => $validated['invoice_number'] ?? null,
+                'invoice_date' => $validated['purchase_date'],
+                'total_amount' => 0,
+                'due_amount' => 0,
+                'status' => $validated['purchase_status'] ?? 'received',
+                'payment_status' => $validated['payment_status'] ?? 'pending',
+            ]);
+
+            $user = $request->user();
+            $totalAmount = 0;
+
+            // -----------------------------------
+            // 2) PROCESS ITEMS, CREATE BATCHES + STOCK
+            // -----------------------------------
+            foreach ($validated['items'] as $item) {
+                $product = Product::findOrFail($item['product_id']);
+
+                // Batch number generation
+                $prefix = 'B'.now()->format('md');
+                $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+                $generatedBatch = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+
+                $batchNumber = $item['batch_number'] ?? $generatedBatch;
+
+                $hasVariants = ! empty($item['variant_id']);
+
+                $batch = ProductBatch::create([
+                    'product_id' => $product->id,
+                    'has_variation' => $hasVariants,
+                    'batch_number' => $batchNumber,
+                    'warehouse_location' => $item['warehouse_location'] ?? null,
+                    'rack_number' => $item['rack_number'] ?? null,
+                    'base_price' => $item['base_price'] ?? $item['purchase_price'],
+                    'lot_number' => $item['lot_number'] ?? null,
+                    'manufacture_date' => $item['manufacture_date'] ?? null,
+                    'expiry_date' => $item['expiry_date'] ?? null,
+                    'quantity' => $hasVariants ? 0 : $item['quantity'],
+                    'purchase_price' => $item['purchase_price'],
+                    'selling_price' => $item['sale_price'] ?? null,
+                    'applicable_tax' => $item['tax_percent'] ?? 0,
+                    'supplier_id' => $validated['supplier_id'],
+                    'received_date' => $item['received_date'] ?? $validated['purchase_date'],
+                    'received_by' => $item['received_by'] ?? $user->id,
+                    'status' => 'active',
+                    'remarks' => $item['remarks'] ?? null,
+                    'has_variations' => $hasVariants,
+                ]);
+
+                $qty = $item['quantity'];
+                $unitPrice = $item['purchase_price'];
+
+                $purchaseItem = PurchaseItem::create([
+                    'purchase_id' => $purchase->id,
+                    'product_id' => $product->id,
+                    'batch_id' => $batch->id,
+                    'quantity' => $qty,
+                    'purchase_price' => $unitPrice,
+                    'sale_price' => $item['sale_price'] ?? 0,
+                    'tax_percent' => $item['tax_percent'] ?? 0,
+                    'status' => $item['status'] ?? $purchase->status,
+                ]);
+
+                // Variant resolution
+                $variantId = $item['variant_id'] ?? null;
+                if (! $variantId && ! $product->is_variant_product) {
+                    $variantId = $product->variants->first()->id;
+                }
+
+                StockMovement::create([
+                    'variant_id' => $variantId,
+                    'movement_type' => 'in',
+                    'quantity' => $qty,
+                    'reference_type' => ProductBatch::class,
+                    'reference_id' => $batch->id,
+                ]);
+
+                $totalAmount += ($qty * $unitPrice);
+            }
+
+            // Update total amount
+            $purchase->update(['total_amount' => $totalAmount]);
+
+            // -----------------------------------
+            // 3) SUPPLIER ACCOUNT / LEDGER SETUP
+            // -----------------------------------
+            $account = SupplierAccount::firstOrCreate(
+                ['supplier_id' => $validated['supplier_id']],
+                ['balance' => 0]
+            );
+            // -----------------------------------
+            // 5) PROCESS PAYMENTS
+            // -----------------------------------
+            $totalPayments = 0;
+
+            if (! empty($validated['payments'])) {
+                $paymentData = $validated['payment']; // single object
+                $receiptPath = null;
+                if (! empty($paymentData['receipt_image'])) {
+                    $receiptPath = $paymentData['receipt_image']->store('supplier_payments', 'public');
+                }
+
+                // Create SupplierPayment
+                $payment = SupplierPayment::create([
+                    'supplier_account_id' => $account->id,
+                    'amount' => $paymentData['amount'],
+                    'payment_method' => $paymentData['payment_method'],
+                    'payment_date' => $paymentData['payment_date'],
+                    'notes' => $paymentData['notes'] ?? null,
+                    'receipt_image' => $receiptPath,
+                ]);
+
+                $totalPayments = $payment->amount;
+                // Create ledger credit entry
+                $this->ledgerService->credit(
+                    $account,
+                    $paymentData['amount'],
+                    $payment,
+                    'Purchase time payment'
+                );
+
+                if ($payment->amount > 0) {
+                    $this->ledgerService->debit(
+                        $account,
+                        $paymentData['amount'],
+                        $purchase->id,
+                        $payment->id,
+                        'Amount used for purchase'
+                    );
+                }
+            }
+
+            // -----------------------------------
+            // 6) HANDLE DUE AMOUNT CALCULATION
+            // -----------------------------------
+            if ($totalPayments < $totalAmount) {
+                $due = $totalAmount - $totalPayments;
+                $purchase->update(['due_amount' => $due, 'payment_status' => 'partial']);
+            } elseif ($totalPayments == $totalAmount) {
+                $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+            } else {
+                // Overpayment → supplier advance credit already in ledger
+                $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Purchase created successfully.',
+                'data' => [
+                    'purchase' => $purchase->load(['products.product', 'products.batch', 'supplier','payments']),
+                ],
+                'errors' => [],
+            ], 201);
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create purchase.',
+                'data' => null,
+                'errors' => [$e->getMessage()],
+            ], 500);
+        }
+    }
+}

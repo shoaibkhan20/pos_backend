@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Purchase extends Model
+{
+    protected $fillable = [
+        'supplier_id',
+        'invoice_no',
+        'invoice_date',
+        'total_amount',
+        // 'total_tax',
+        'status',
+        'payment_status',
+        'notes',
+        'created_by',
+        'updated_by',
+    ];
+
+    /* -------------------------
+     | Relationships
+     |-------------------------- */
+    // A purchase belongs to a supplier
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
+    // A purchase has many items
+    public function products()
+    {
+        return $this->hasMany(PurchaseItem::class);
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(SupplierAccountTransaction::class,'purchase_id');
+    }
+
+    // Created by employee
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    // Updated by employee
+    public function updater()
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+}

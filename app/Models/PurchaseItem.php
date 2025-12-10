@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class PurchaseItem extends Model
+{
+    protected $fillable = [
+        'purchase_id',
+        'product_id',
+        'batch_id',
+        'quantity',
+        'purchase_price',
+        'sale_price',
+        'tax_percent',
+        'status',
+    ];
+
+    /* -------------------------
+     | Relationships
+     |-------------------------- */
+
+    // Belongs to Purchase
+    public function purchase()
+    {
+        return $this->belongsTo(Purchase::class);
+    }
+
+    // Belongs to Product
+    public function product()
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    // Belongs to Batch (optional at creation)
+    public function batch()
+    {
+        return $this->belongsTo(ProductBatch::class);
+    }
+}

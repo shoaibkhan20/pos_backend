@@ -37,6 +37,11 @@ class Supplier extends Model
         return $this->hasOne(SupplierAccount::class);
     }
 
+    public function purchases()
+    {
+        return $this->hasMany(Purchase::class);
+    }
+
     /**
      * All transactions affecting this supplier (via account)
      */

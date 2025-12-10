@@ -9,7 +9,7 @@ class SupplierAccountTransaction extends Model
 {
     protected $fillable = [
         'supplier_account_id',
-        'product_batch_id',
+        'purchase_id',
         'supplier_payment_id',
         'type',
         'amount',

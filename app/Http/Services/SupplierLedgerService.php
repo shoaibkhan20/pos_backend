@@ -1,6 +1,5 @@
 <?php
 
-
 namespace App\Http\Services;
 
 use App\Models\ProductBatch;
@@ -13,38 +12,47 @@ use Exception;
 class SupplierLedgerService
 {
     /**
-     * Record a debit (increase payable, e.g., purchase)
+     * Record a DEBIT (increase payable, e.g. purchase)
+     * Supports linking purchase_id + supplier_payment_id (if needed)
      */
     public function debit(
         SupplierAccount $account,
         float $amount,
-        ?ProductBatch $batch = null,
+        ?int $purchaseId = null,
+        ?int $supplierPaymentId = null,
         ?string $remarks = null
     ): SupplierAccountTransaction
     {
-        return DB::transaction(function () use ($account, $amount, $batch, $remarks) {
+        return DB::transaction(function () use (
+            $account, $amount, $purchaseId, $supplierPaymentId, $remarks
+        ) {
 
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
 
+            // Increase balance (you owe supplier more)
             $newBalance = $account->balance + $amount;
             $account->balance = $newBalance;
             $account->save();
 
+            // Create transaction
             return SupplierAccountTransaction::create([
-                'supplier_account_id' => $account->id,
-                'product_batch_id' => $batch?->id,
-                'type' => 'debit',
-                'amount' => $amount,
-                'balance_after' => $newBalance,
-                'remarks' => $remarks,
+                'supplier_account_id'   => $account->id,
+                'purchase_id'           => $purchaseId,
+                'supplier_payment_id'   => $supplierPaymentId,
+                'type'                  => 'debit',
+                'amount'                => $amount,
+                'balance_after'         => $newBalance,
+                'remarks'               => $remarks,
             ]);
         });
     }
 
+
     /**
-     * Record a credit (payment to supplier)
+     * Record a CREDIT (payment to supplier)
+     * ***Do not modify — already aligned with your new structure***
      */
     public function credit(
         SupplierAccount $account,
@@ -59,66 +67,72 @@ class SupplierLedgerService
                 throw new Exception("Amount must be greater than zero.");
             }
 
+            // Reduce liability (you paid supplier)
             $newBalance = $account->balance - $amount;
             $account->balance = $newBalance;
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id' => $account->id,
-                'supplier_payment_id' => $payment->id,
-                'type' => 'credit',
-                'amount' => $amount,
-                'balance_after' => $newBalance,
-                'remarks' => $remarks,
-                'payment_date' => $payment->payment_date,
-                'payment_method' => $payment->payment_method,
-                'instrument_no' => $payment->instrument_no ?? null,
-                'instrument_date' => $payment->instrument_date ?? null,
+                'supplier_account_id'   => $account->id,
+                'supplier_payment_id'   => $payment->id,
+                'purchase_id'           => null, // credits never link to purchase directly
+                'type'                  => 'credit',
+                'amount'                => $amount,
+                'balance_after'         => $newBalance,
+                'remarks'               => $remarks,
             ]);
         });
     }
 
+
     /**
-     * Record a return (purchase return reduces payable)
+     * Record a RETURN (reduces payable)
      */
     public function return(
         SupplierAccount $account,
         float $amount,
-        ?ProductBatch $batch = null,
+        ?int $purchaseId = null,
         ?string $remarks = null
     ): SupplierAccountTransaction
     {
-        return DB::transaction(function () use ($account, $amount, $batch, $remarks) {
+        return DB::transaction(function () use ($account, $amount, $purchaseId, $remarks) {
 
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
 
+            // Return reduces payable
             $newBalance = $account->balance - $amount;
             $account->balance = $newBalance;
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id' => $account->id,
-                'product_batch_id' => $batch?->id,
-                'type' => 'return',
-                'amount' => $amount,
-                'balance_after' => $newBalance,
-                'remarks' => $remarks,
+                'supplier_account_id'   => $account->id,
+                'purchase_id'           => $purchaseId,
+                'supplier_payment_id'   => null,
+                'type'                  => 'return',
+                'amount'                => $amount,
+                'balance_after'         => $newBalance,
+                'remarks'               => $remarks,
             ]);
         });
     }
 
+
     /**
-     * Manual adjustment (positive or negative)
+     * Manual adjustment (+ or -)
      */
     public function adjust(
         SupplierAccount $account,
         float $amount,
-        string $remarks
+        string $remarks,
+        ?int $purchaseId = null,
+        ?int $supplierPaymentId = null
     ): SupplierAccountTransaction
     {
-        return DB::transaction(function () use ($account, $amount, $remarks) {
+        return DB::transaction(function () use (
+            $account, $amount, $remarks, $purchaseId, $supplierPaymentId
+        ) {
 
             if ($amount == 0) {
                 throw new Exception("Adjustment amount cannot be zero.");
@@ -129,23 +143,25 @@ class SupplierLedgerService
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id' => $account->id,
-                'type' => 'adjustment',
-                'amount' => $amount,
-                'balance_after' => $newBalance,
-                'remarks' => $remarks,
+                'supplier_account_id'   => $account->id,
+                'purchase_id'           => $purchaseId,
+                'supplier_payment_id'   => $supplierPaymentId,
+                'type'                  => 'adjustment',
+                'amount'                => $amount,
+                'balance_after'         => $newBalance,
+                'remarks'               => $remarks,
             ]);
         });
     }
 
+
     /**
-     * Retrieve supplier account transactions with optional filters
+     * Retrieve transactions with filters
      */
     public function getTransactions(
         SupplierAccount $account,
         array $filters = []
-    )
-    {
+    ) {
         $query = $account->transactions()->latest();
 
         if (!empty($filters['type'])) {
