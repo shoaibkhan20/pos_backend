@@ -106,6 +106,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // PURCHASES
     Route::post('/purchases',[PurchaseController::class,'store']);
+    Route::get('/purchases',[PurchaseController::class,'index']);
+    Route::get('/purchases/{id}',[PurchaseController::class,'show']);
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
 });

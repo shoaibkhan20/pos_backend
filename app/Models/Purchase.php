@@ -11,12 +11,17 @@ class Purchase extends Model
         'invoice_no',
         'invoice_date',
         'total_amount',
+        'due_amount',
         // 'total_tax',
         'status',
         'payment_status',
         'notes',
         'created_by',
         'updated_by',
+    ];
+
+    protected $casts = [
+        'invoice_date' => 'datetime:Y-m-d',
     ];
 
     /* -------------------------
@@ -36,7 +41,7 @@ class Purchase extends Model
 
     public function payments()
     {
-        return $this->hasMany(SupplierAccountTransaction::class,'purchase_id');
+        return $this->hasMany(SupplierAccountTransaction::class, 'purchase_id');
     }
 
     // Created by employee

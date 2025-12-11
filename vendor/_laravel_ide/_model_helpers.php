@@ -6807,7 +6807,7 @@ namespace App\Models {
      * @property mixed $status
      * @property float|null $due_amount
      * @property float $total_amount
-     * @property string|null $invoice_date
+     * @property datetime:Y-m-d|null $invoice_date
      * @property string|null $invoice_no
      * @property mixed $supplier_id
      * @property int $id
@@ -7142,15 +7142,18 @@ namespace App\Models {
      * @property float $purchase_price
      * @property mixed $quantity
      * @property mixed $batch_id
+     * @property mixed $variant_id
      * @property mixed $product_id
      * @property mixed $purchase_id
      * @property int $id
      * @property-read \App\Models\Purchase $purchase
      * @property-read \App\Models\Product $product
+     * @property-read \App\Models\ProductVariant $productVariation
      * @property-read \App\Models\ProductBatch $batch
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem wherePurchaseId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereProductId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereVariantId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereBatchId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem wherePurchasePrice($value)

@@ -3,6 +3,7 @@
 namespace App\Http\Services;
 
 use App\Models\ProductBatch;
+use App\Models\Purchase;
 use App\Models\SupplierAccount;
 use App\Models\SupplierAccountTransaction;
 use App\Models\SupplierPayment;
@@ -58,10 +59,11 @@ class SupplierLedgerService
         SupplierAccount $account,
         float $amount,
         SupplierPayment $payment,
-        ?string $remarks = null
+        ?string $remarks = null,
+        ?int $purchaseId = null,
     ): SupplierAccountTransaction
     {
-        return DB::transaction(function () use ($account, $amount, $payment, $remarks) {
+        return DB::transaction(function () use ($account, $amount,$purchaseId, $payment, $remarks) {
 
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
@@ -75,7 +77,7 @@ class SupplierLedgerService
             return SupplierAccountTransaction::create([
                 'supplier_account_id'   => $account->id,
                 'supplier_payment_id'   => $payment->id,
-                'purchase_id'           => null, // credits never link to purchase directly
+                'purchase_id'           => $purchaseId, // credits never link to purchase directly
                 'type'                  => 'credit',
                 'amount'                => $amount,
                 'balance_after'         => $newBalance,

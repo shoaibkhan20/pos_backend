@@ -9,6 +9,7 @@ class PurchaseItem extends Model
     protected $fillable = [
         'purchase_id',
         'product_id',
+        'variant_id',
         'batch_id',
         'quantity',
         'purchase_price',
@@ -32,7 +33,9 @@ class PurchaseItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
-
+    public function productVariation(){
+        return $this->belongsTo(ProductVariant::class,'variant_id');
+    }
     // Belongs to Batch (optional at creation)
     public function batch()
     {

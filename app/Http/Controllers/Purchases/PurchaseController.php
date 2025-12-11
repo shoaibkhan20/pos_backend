@@ -22,6 +22,62 @@ class PurchaseController extends Controller
     {
         $this->ledgerService = $ledgerService;
     }
+
+    public function index(Request $request)
+    {
+        // Optional filters
+        $query = Purchase::query()->with([
+            'supplier:id,name',
+            'products.batch:id,batch_number',
+            'payments.payment:id,amount,supplier_account_id',
+        ]);
+
+        // Filter by date
+        if ($request->filled('from_date')) {
+            $query->whereDate('invoice_date', '>=', $request->from_date);
+        }
+        if ($request->filled('to_date')) {
+            $query->whereDate('invoice_date', '<=', $request->to_date);
+        }
+
+        // Filter by supplier
+        if ($request->filled('supplier_id')) {
+            $query->where('supplier_id', $request->supplier_id);
+        }
+
+        $purchases = $query->latest()->get();
+
+        $data = $purchases->map(function ($purchase) {
+            // Calculate upfront payment used
+            $usedPayment = $purchase->payments
+                ->where('type', 'credit')
+                ->sum('amount');
+
+            $pendingPayment = $purchase->due_amount;
+
+            return [
+                'id' => $purchase->id,
+                'date' => $purchase->invoice_date->format('Y-m-d'),
+                'invoice_no' => $purchase->invoice_no,
+                // 'location' => $purchase->products->first()?->batch->warehouse_location ?? null,
+                'supplier' => $purchase->supplier->name ?? null,
+                'purchase_status' => $purchase->status,
+                'payment_status' => $purchase->payment_status,
+                'upfront_payment' => [
+                    'used' => $usedPayment,
+                    'pending' => $pendingPayment,
+                ],
+                'grand_total' => $purchase->total_amount,
+                'payment_due' => $purchase->due_amount,
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+        ]);
+    }
+
     /**
      * Store a new purchase with items, create batches and update inventory.
      */
@@ -197,7 +253,7 @@ class PurchaseController extends Controller
             'items.*.status' => 'nullable|in:ordered,received,pending',
 
             'payment' => 'nullable|array',
-            'payment.amount' => 'required_with:payment|numeric|min:0.01',
+            'payment.amount' => 'required_with:payment|numeric|min:1',
             'payment.payment_date' => 'required_with:payment|date',
             'payment.payment_method' => 'required_with:payment|in:cash,bank_transfer,cheque,mobile_wallet',
             'payment.notes' => 'nullable|string',
@@ -212,7 +268,7 @@ class PurchaseController extends Controller
             // -----------------------------------
             $purchase = Purchase::create([
                 'supplier_id' => $validated['supplier_id'],
-                'invoice_number' => $validated['invoice_number'] ?? null,
+                'invoice_no' => $validated['invoice_number'] ?? null,
                 'invoice_date' => $validated['purchase_date'],
                 'total_amount' => 0,
                 'due_amount' => 0,
@@ -262,10 +318,16 @@ class PurchaseController extends Controller
 
                 $qty = $item['quantity'];
                 $unitPrice = $item['purchase_price'];
+                // Variant resolution
+                $variantId = $item['variant_id'] ?? null;
+                if (! $variantId && ! $product->is_variant_product) {
+                    $variantId = $product->variants->first()->id;
+                }
 
                 $purchaseItem = PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'product_id' => $product->id,
+                    'variant_id' => $variantId,
                     'batch_id' => $batch->id,
                     'quantity' => $qty,
                     'purchase_price' => $unitPrice,
@@ -273,12 +335,6 @@ class PurchaseController extends Controller
                     'tax_percent' => $item['tax_percent'] ?? 0,
                     'status' => $item['status'] ?? $purchase->status,
                 ]);
-
-                // Variant resolution
-                $variantId = $item['variant_id'] ?? null;
-                if (! $variantId && ! $product->is_variant_product) {
-                    $variantId = $product->variants->first()->id;
-                }
 
                 StockMovement::create([
                     'variant_id' => $variantId,
@@ -329,7 +385,8 @@ class PurchaseController extends Controller
                     $account,
                     $paymentData['amount'],
                     $payment,
-                    'Purchase time payment'
+                    'Purchase time payment',
+                    $purchase->id,
                 );
 
                 if ($payment->amount > 0) {
@@ -346,14 +403,19 @@ class PurchaseController extends Controller
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
             // -----------------------------------
-            if ($totalPayments < $totalAmount) {
-                $due = $totalAmount - $totalPayments;
-                $purchase->update(['due_amount' => $due, 'payment_status' => 'partial']);
-            } elseif ($totalPayments == $totalAmount) {
-                $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+            if ($totalPayments > 0) {
+                if ($totalPayments < $totalAmount) {
+                    $due = $totalAmount - $totalPayments;
+                    $purchase->update(['due_amount' => $due, 'payment_status' => 'partial']);
+                } elseif ($totalPayments == $totalAmount) {
+                    $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+                } else {
+                    // Overpayment → supplier advance credit already in ledger
+                    $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+                }
             } else {
-                // Overpayment → supplier advance credit already in ledger
-                $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+                $due = $totalAmount;
+                $purchase->update(['due_amount' => $due, 'payment_status' => 'pending']);
             }
 
             DB::commit();
@@ -362,7 +424,7 @@ class PurchaseController extends Controller
                 'success' => true,
                 'message' => 'Purchase created successfully.',
                 'data' => [
-                    'purchase' => $purchase->load(['products.product', 'products.batch', 'supplier','payments']),
+                    'purchase' => $purchase->load(['products.product', 'products.batch', 'supplier', 'payments']),
                 ],
                 'errors' => [],
             ], 201);
@@ -377,5 +439,121 @@ class PurchaseController extends Controller
                 'errors' => [$e->getMessage()],
             ], 500);
         }
+    }
+
+    public function show($id)
+    {
+        $purchase = Purchase::with([
+            'supplier:id,name,phone,email',
+            'products' => function ($q) {
+                $q->select(
+                    'id', 'purchase_id', 'product_id', 'variant_id', 'batch_id',
+                    'quantity', 'purchase_price', 'sale_price', 'tax_percent', 'status'
+                )->with([
+                    'product:id,name,sku_prefix,is_variant_product',
+                    'productVariation.product:id,name,sku_prefix,is_variant_product',
+                    'batch:id,batch_number,warehouse_location,rack_number,base_price,expiry_date',
+                ]);
+            },
+            'payments' => function ($q) {
+                $q->select(
+                    'id', 'supplier_account_id', 'purchase_id',
+                    'supplier_payment_id', 'type', 'amount',
+                    'balance_after', 'remarks', 'created_at'
+                )->with([
+                    'payment:id,amount,payment_method,payment_date',
+                ]);
+            },
+        ])->find($id);
+
+        if (! $purchase) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Purchase not found.',
+                'data' => null,
+                'errors' => [],
+            ], 404);
+        }
+
+        // Calculate payment summary
+        $totalPaid = $purchase->payments
+            ->where('type', 'debit') // debit = amount used for purchase
+            ->sum('amount');
+
+        $upfrontCredit = $purchase->payments
+            ->where('type', 'credit') // credit = payment added to account
+            ->sum('amount');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Purchase details retrieved successfully.',
+            'data' => [
+                'id' => $purchase->id,
+                'invoice_number' => $purchase->invoice_no,
+                'purchase_date' => $purchase->invoice_date->format('Y-m-d'),
+                'status' => $purchase->status,
+                'payment_status' => $purchase->payment_status,
+
+                // Supplier info
+                'supplier' => [
+                    'id' => $purchase->supplier->id,
+                    'name' => $purchase->supplier->name,
+                ],
+
+                // Financial snapshot
+                'totals' => [
+                    'grand_total' => $purchase->total_amount,
+                    'paid' => $totalPaid,
+                    'upfront_received' => $upfrontCredit,
+                    'due' => $purchase->due_amount,
+                ],
+
+                // Items with product + batch metadata
+                'items' => $purchase->products->map(function ($p) {
+                    return [
+                        'product_id' => $p->product_id,
+                        'name' => $p->product->name,
+                        'sku' => $p->product->sku_prefix,
+                        'variant_product' => $p->product->is_variant_product,
+                        'quantity' => $p->quantity,
+                        'purchase_price' => $p->purchase_price,
+                        'sale_price' => $p->sale_price,
+                        'tax_percent' => $p->tax_percent,
+                        'status' => $p->status,
+                    ];
+                }),
+
+                // Payments made at purchase time (not upfront credits)
+
+                'payments' => $purchase->payments?->map(function ($p) {
+                    if ($p->type == 'debit') {
+                        return [
+                            'amount' => $p->payment->amount,
+                            'payment_method' => $p->payment->payment_method,
+                            'payment_date' => $p->payment->payment_date,
+                            'receipt_image' => $p->payment->receipt_image,
+                        ];
+                    }
+                }),
+
+                // Ledger records specifically tied to this purchase
+                // 'payments' => $purchase->payments?->map(function ($t) {
+                //     return [
+                //         // 'type' => $t->type,                // credit or debit
+                //         // 'amount' => $t->amount,
+                //         // 'balance_after' => $t->balance_after,
+                //         // 'remarks' => $t->remarks,
+                //         'payment' => $t->payment ? [
+                //             'amount' => $t->payment->amount,
+                //             'method' => $t->payment->payment_method,
+                //             'date' => $t->payment->payment_date,
+                //             'notes' => $t->payment->notes,
+                //         ] : null,
+                //         // 'date' => $t->created_at->format('Y-m-d H:i'),
+                //     ];
+                // }),
+            ],
+            'errors' => [],
+        ], 200);
     }
 }
