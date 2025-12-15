@@ -21,7 +21,7 @@ return new class extends Migration
             $table->enum('status', ['ordered', 'pending', 'received','returned'])
                 ->default('received');
             // Payment lifecycle (supplier accounts module)
-            $table->enum('payment_status', ['pending', 'paid', 'partial'])
+            $table->enum('payment_status', ['due','pending', 'paid', 'partial'])
                 ->default('pending');
             $table->text('notes')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();

@@ -12,6 +12,7 @@ class PurchaseItem extends Model
         'variant_id',
         'batch_id',
         'quantity',
+        'received_quantity',
         'purchase_price',
         'sale_price',
         'tax_percent',
@@ -33,12 +34,30 @@ class PurchaseItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
-    public function productVariation(){
-        return $this->belongsTo(ProductVariant::class,'variant_id');
+
+    public function productVariation()
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
+
     // Belongs to Batch (optional at creation)
     public function batch()
     {
         return $this->belongsTo(ProductBatch::class);
+    }
+
+    public function receivings()
+    {
+        return $this->hasMany(PurchaseItemReceiving::class);
+    }
+
+    public function totalReceivedQuantity()
+    {
+        return $this->receivings()->sum('received_quantity');
+    }
+
+    public function remainingQuantity()
+    {
+        return $this->quantity - $this->receivings()->sum('received_quantity');
     }
 }

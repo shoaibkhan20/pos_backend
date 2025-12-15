@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class PurchaseItemReceiving extends Model
+{
+    protected $fillable = [
+        'purchase_item_id',
+        'received_quantity',
+        'received_at',
+        'batch_no',
+        'remarks',
+    ];
+
+    protected $casts = [
+        'received_at' => 'datetime',
+    ];
+
+    /*
+    |--------------------------------------------------------------------------
+    | Relationships
+    |--------------------------------------------------------------------------
+    */
+
+    public function purchaseItem(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseItem::class);
+    }
+
+
+}

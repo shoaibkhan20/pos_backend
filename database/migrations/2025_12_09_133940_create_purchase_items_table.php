@@ -22,6 +22,7 @@ return new class extends Migration
                 ->on('product_batches')
                 ->nullOnDelete();
             $table->integer('quantity')->default(0);
+            $table->integer('received_quantity')->default(0);
             $table->decimal('purchase_price', 12, 2)->default(0);
             $table->decimal('sale_price', 12, 2)->default(0);
             $table->decimal('tax_percent', 5, 2)->default(0);
