@@ -19,7 +19,6 @@ use Illuminate\Validation\ValidationException;
 class PurchaseController extends Controller
 {
     protected SupplierLedgerService $ledgerService;
-
     public function __construct(SupplierLedgerService $ledgerService)
     {
         $this->ledgerService = $ledgerService;
@@ -61,7 +60,7 @@ class PurchaseController extends Controller
                 'purchase_status' => $purchase->status,
                 'payment_status' => $purchase->payment_status,
                 'upfront_payment' => [
-                    'used' => $usedPayment,
+                    'used' => round($usedPayment),
                     'pending' => $pendingPayment,
                 ],
                 'grand_total' => $purchase->total_amount,
@@ -503,6 +502,7 @@ class PurchaseController extends Controller
                         'name' => $p->product->name,
                         'quantity' => $p->quantity,
                         'received_quantity' => $p->totalReceivedQuantity(),
+                        'returns_quantity' => $p->totalReturnsQuantity(),
                         'purchase_price' => $p->purchase_price,
                         'sale_price' => $p->sale_price,
                         'tax_percent' => $p->tax_percent,
@@ -533,6 +533,8 @@ class PurchaseController extends Controller
         $validated = $request->validate([
             'purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'received_quantity' => ['required', 'integer', 'min:1'],
+            'purchase_price'=>['nullable'],
+            'sale_price'=>['nullable'],
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
         ]);
@@ -543,7 +545,7 @@ class PurchaseController extends Controller
             $purchaseItem = PurchaseItem::lockForUpdate()
                 ->findOrFail($validated['purchase_item_id']);
             // Optional: check if received_quantity exceeds remaining
-            $availableToReceive = $purchaseItem->remainingQuantity();
+            $availableToReceive = $purchaseItem->remainingQuantity() ;
             if ($validated['received_quantity'] > $availableToReceive) {
                 throw ValidationException::withMessages([
                     'received_quantity' => 'Received quantity exceeds ordered quantity.',
@@ -557,6 +559,12 @@ class PurchaseController extends Controller
                 'batch_no' => $validated['batch_no'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ]);
+
+            $purchaseItem->update([
+                'purchase_price'=>  $purchaseItem->purchase_price === 0 && $validated['purchase_price'],
+                'sale_price'=> $purchaseItem->sale_price === 0 && $validated['sale_price'],
+            ]);
+
             if ($validated['received_quantity'] <= $availableToReceive) {
                 // 2️⃣ Update stock via StockMovement
                 StockMovement::create([
