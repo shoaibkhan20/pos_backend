@@ -72,10 +72,34 @@ class SupplierController extends Controller
 
     public function show(Supplier $supplier)
     {
+        // Load purchases and account
+        $supplier->load(['purchases', 'account']);
+
+        // Format the response
+        $data = [
+            'id' => $supplier->id,
+            'name' => $supplier->name,
+            'email' => $supplier->email,
+            'phone' => $supplier->phone,
+            'status' => $supplier->status,
+            'balance' => $supplier->account->balance ?? "0",
+            'purchases' => $supplier->purchases->map(function ($purchase) {
+                return [
+                    'id' => $purchase->id,
+                    'invoice_number' => $purchase->invoice_no,
+                    'total_amount' => $purchase->total_amount,
+                    'due_amount' => $purchase->due_amount,
+                    'status' => $purchase->status,
+                    'payment_status' => $purchase->payment_status,
+                    'date' => $purchase->created_at->format('Y-m-d'),
+                ];
+            }),
+        ];
+
         return response()->json([
             'success' => true,
             'message' => 'Supplier details fetched successfully',
-            'data' => $supplier,
+            'data' => $data,
             'errors' => null,
         ]);
     }

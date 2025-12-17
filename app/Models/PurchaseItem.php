@@ -51,6 +51,15 @@ class PurchaseItem extends Model
         return $this->hasMany(PurchaseItemReceiving::class);
     }
 
+    public function returns()
+    {
+        return $this->hasMany(PurchaseItemReturn::class);
+    }
+
+    public function totalReturnsQuantity()
+    {
+        return $this->returns()->sum('quantity');
+    }
     public function totalReceivedQuantity()
     {
         return $this->receivings()->sum('received_quantity');
@@ -58,6 +67,6 @@ class PurchaseItem extends Model
 
     public function remainingQuantity()
     {
-        return $this->quantity - $this->receivings()->sum('received_quantity');
+        return $this->quantity - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());
     }
 }

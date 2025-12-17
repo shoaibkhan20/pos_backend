@@ -36,7 +36,7 @@ class ReturnPurchaseController extends Controller
                     $purchaseItem->id
                 )->sum('quantity');
 
-                $availableQty = $purchaseItem->totalReceivedQuantity - $returnedQty;
+                $availableQty = $purchaseItem->totalReceivedQuantity() - $returnedQty;
 
                 if ($item['quantity'] > $availableQty) {
                     throw ValidationException::withMessages([

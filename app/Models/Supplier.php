@@ -34,12 +34,12 @@ class Supplier extends Model
      */
     public function account()
     {
-        return $this->hasOne(SupplierAccount::class);
+        return $this->hasOne(SupplierAccount::class,'supplier_id');
     }
 
     public function purchases()
     {
-        return $this->hasMany(Purchase::class);
+        return $this->hasMany(Purchase::class,'supplier_id');
     }
 
     /**
