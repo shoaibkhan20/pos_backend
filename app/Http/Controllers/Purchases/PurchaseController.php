@@ -255,7 +255,7 @@ class PurchaseController extends Controller
                 'invoice_date' => $validated['purchase_date'],
                 'total_amount' => 0,
                 'due_amount' => 0,
-                'status' => $validated['purchase_status'] ?? 'pending',
+                'status' => $validated['purchase_status'] ?? 'ordered',
                 'payment_status' => 'due',
             ]);
 
