@@ -22,7 +22,6 @@ class Invoice extends Model
         return DB::transaction(function () {
             $now = now();
             $prefix = $now->format('mdHiv'); // MMDDHHMMmmm
-
             // Pull the last invoice for this prefix with a FOR UPDATE lock
             $lastInvoice = Invoice::where('invoice_number', 'like', $prefix.'%')
                 ->lockForUpdate()

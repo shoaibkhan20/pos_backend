@@ -161,9 +161,25 @@ class InvoiceController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(string $id)
+    public function show(string $invoiceNumber)
     {
-        //
+        $sale = Invoice::with('sale', 'sale.customer', 'sale.payments')
+            ->where('invoice_number', $invoiceNumber)
+            ->first();
+
+        if (!$sale) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sale not found',
+                'data' => null,
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Sale found',
+            'data' => $sale,
+        ]);
     }
 
     /**
@@ -180,5 +196,10 @@ class InvoiceController extends Controller
     public function destroy(string $id)
     {
         //
+    }
+
+
+    public function returnInvoice(){
+        
     }
 }

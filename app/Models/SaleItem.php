@@ -24,4 +24,7 @@ class SaleItem extends Model
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
+    public function returns(){
+        return $this->hasMany(PosReturnItem::class,'sale_item_id');
+    }
 }

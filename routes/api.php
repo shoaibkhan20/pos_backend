@@ -6,6 +6,7 @@ use App\Http\Controllers\Expenses\ExpenseController;
 use App\Http\Controllers\Expenses\ExpenseTypeController;
 use App\Http\Controllers\Pos\InvoiceController;
 use App\Http\Controllers\Pos\PosController;
+use App\Http\Controllers\Pos\ReturnsController;
 use App\Http\Controllers\Products\BrandController;
 use App\Http\Controllers\Products\CategoryController;
 use App\Http\Controllers\Products\InventoryController;
@@ -78,6 +79,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/pos/sell', [PosController::class, 'sell']);
     Route::get('/pos/sales', [PosController::class, 'sales']);
 
+    Route::get('/pos/invoice/{invoiceNumber}',[ReturnsController::class,'locateSaleByInvoiceNumber']);
+    Route::post('/pos/returns',[ReturnsController::class,'processReturn']);
     // invoices
     Route::apiResource('invoices', InvoiceController::class);
 

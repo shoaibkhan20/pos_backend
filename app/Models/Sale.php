@@ -56,4 +56,8 @@ class Sale extends Model
     {
         return $this->hasMany(CustomerLedgerTransaction::class, 'sale_id');
     }
+
+    public function returns(){
+        return $this->hasMany(PosReturn::class,'sale_id');
+    }
 }
