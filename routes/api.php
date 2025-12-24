@@ -21,6 +21,7 @@ use App\Http\Controllers\Purchases\ReturnPurchaseController;
 use App\Http\Controllers\Settings\PaymentOptionController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Suppliers\SupplierController;
+use App\Http\Controllers\Suppliers\SupplierLedgerController;
 use App\Http\Controllers\Suppliers\SupplierPaymentsController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\RolePermissionController;
@@ -104,10 +105,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('supplier-payments', [SupplierPaymentsController::class, 'index']);
     // Create a new payment
     Route::post('supplier-payments', [SupplierPaymentsController::class, 'store']);
-
     // Show a specific payment and ensure it belongs to a supplier
     Route::get('supplier-payments/{supplierId}', [SupplierPaymentsController::class, 'show']);
-
+    Route::get('/suppliers/{supplier}/ledger',[SupplierLedgerController::class, 'supplierLedger']);
     // PURCHASES
     Route::post('/purchases',[PurchaseController::class,'store']);
     Route::get('/purchases',[PurchaseController::class,'index']);
