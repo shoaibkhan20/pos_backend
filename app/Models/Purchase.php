@@ -30,7 +30,7 @@ class Purchase extends Model
     // A purchase belongs to a supplier
     public function supplier()
     {
-        return $this->belongsTo(Supplier::class);
+        return $this->belongsTo(Supplier::class)->withTrashed();
     }
 
     // A purchase has many items

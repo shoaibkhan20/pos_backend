@@ -219,7 +219,7 @@ class PurchaseController extends Controller
             'payment_status' => 'nullable|in:paid,partial,pending',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
-            'items.*.variant_id' => 'nullable|integer',
+            'items.*.variant_id' => 'nullable|integer|exists:product_variants,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.purchase_price' => 'nullable|numeric|min:0',
             'items.*.sale_price' => 'nullable|numeric|min:0',
@@ -298,9 +298,11 @@ class PurchaseController extends Controller
                 $qty = $item['quantity'];
                 $unitPrice = $item['purchase_price'] ?? 0;
                 // Variant resolution
-                $variantId = $item['variant_id'] ?? null;
-                if (! $variantId && ! $product->is_variant_product) {
+                $variantId;
+                if (!empty($item['variant_id']) && !$product->is_variant_product) {
                     $variantId = $product->variants->first()->id;
+                } else {
+                    $variantId = $item['variant_id'];
                 }
                 $purchaseItem = PurchaseItem::create([
                     'purchase_id' => $purchase->id,
@@ -338,11 +340,11 @@ class PurchaseController extends Controller
             // 5) PROCESS PAYMENTS
             // -----------------------------------
             $totalPayments = 0;
-            if (! empty($validated['payment'])) {
+            if (!empty($validated['payment'])) {
                 $paymentData = $validated['payment']; // single object
                 $receiptPath = null;
 
-                if (! empty($paymentData['receipt_image'])) {
+                if (!empty($paymentData['receipt_image'])) {
                     $receiptPath = $paymentData['receipt_image']->store('supplier_payments', 'public');
                 }
 
@@ -431,25 +433,39 @@ class PurchaseController extends Controller
             'supplier:id,name,phone,email',
             'products' => function ($q) {
                 $q->select(
-                    'id', 'purchase_id', 'product_id', 'variant_id', 'batch_id',
-                    'quantity', 'purchase_price', 'sale_price', 'tax_percent', 'status'
+                    'id',
+                    'purchase_id',
+                    'product_id',
+                    'variant_id',
+                    'batch_id',
+                    'quantity',
+                    'purchase_price',
+                    'sale_price',
+                    'tax_percent',
+                    'status'
                 )->with([
-                    'product:id,name,sku_prefix,is_variant_product',
-                    'productVariation.product:id,name,sku_prefix,is_variant_product',
-                    'batch:id,batch_number,warehouse_location,rack_number,base_price,expiry_date',
-                ]);
+                            'product:id,name,sku_prefix,is_variant_product',
+                            'productVariation.product:id,name,sku_prefix,is_variant_product',
+                            'batch:id,batch_number,warehouse_location,rack_number,base_price,expiry_date',
+                        ]);
             },
             'payments' => function ($q) {
                 $q->select(
-                    'id', 'supplier_account_id', 'purchase_id',
-                    'supplier_payment_id', 'type', 'amount',
-                    'balance_after', 'remarks', 'created_at'
+                    'id',
+                    'supplier_account_id',
+                    'purchase_id',
+                    'supplier_payment_id',
+                    'type',
+                    'amount',
+                    'balance_after',
+                    'remarks',
+                    'created_at'
                 )->with([
-                    'payment:id,amount,payment_method,payment_date',
-                ]);
+                            'payment:id,amount,payment_method,payment_date',
+                        ]);
             },
-        ])->find($id);
-        if (! $purchase) {
+        ])->findOrFail($id);
+        if (!$purchase) {
             return response()->json([
                 'success' => false,
                 'message' => 'Purchase not found.',
@@ -478,8 +494,8 @@ class PurchaseController extends Controller
                 'payment_status' => $purchase->payment_status,
                 // Supplier info
                 'supplier' => [
-                    'id' => $purchase->supplier->id,
-                    'name' => $purchase->supplier->name,
+                    'id' => $purchase->supplier->id ?? null,
+                    'name' => $purchase->supplier->name ?? null,
                 ],
                 // Financial snapshot
                 'totals' => [
@@ -507,7 +523,7 @@ class PurchaseController extends Controller
 
                 // Payments made at purchase time (not upfront credits)
                 'payments' => $purchase->payments
-                    ?->where('type', 'debit')
+                        ?->where('type', 'debit')
                     ->map(function ($p) {
                         return [
                             'amount' => $p->payment->amount,
@@ -528,19 +544,18 @@ class PurchaseController extends Controller
         $validated = $request->validate([
             'purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'received_quantity' => ['required', 'integer', 'min:1'],
-            'purchase_price'=>['nullable'],
-            'sale_price'=>['nullable'],
+            'purchase_price' => ['nullable'],
+            'sale_price' => ['nullable'],
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
         ]);
 
         DB::transaction(function () use ($validated) {
-
             /** @var PurchaseItem $purchaseItem */
             $purchaseItem = PurchaseItem::lockForUpdate()
                 ->findOrFail($validated['purchase_item_id']);
             // Optional: check if received_quantity exceeds remaining
-            $availableToReceive = $purchaseItem->remainingQuantity() ;
+            $availableToReceive = $purchaseItem->remainingQuantity();
             if ($validated['received_quantity'] > $availableToReceive) {
                 throw ValidationException::withMessages([
                     'received_quantity' => 'Received quantity exceeds ordered quantity.',
@@ -554,12 +569,15 @@ class PurchaseController extends Controller
                 'batch_no' => $validated['batch_no'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ]);
-
             $purchaseItem->update([
-                'purchase_price'=>  $purchaseItem->purchase_price === 0 && $validated['purchase_price'],
-                'sale_price'=> $purchaseItem->sale_price === 0 && $validated['sale_price'],
-            ]);
+                'purchase_price' => ($purchaseItem->purchase_price <= 0 && isset($validated['purchase_price']))
+                    ? $validated['purchase_price']
+                    : $purchaseItem->purchase_price,
 
+                'sale_price' => ($purchaseItem->sale_price <= 0 && isset($validated['sale_price']))
+                    ? $validated['sale_price']
+                    : $purchaseItem->sale_price,
+            ]);
             if ($validated['received_quantity'] <= $availableToReceive) {
                 // 2️⃣ Update stock via StockMovement
                 StockMovement::create([

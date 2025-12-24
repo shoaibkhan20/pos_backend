@@ -4,6 +4,7 @@ use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Customers\CustomerTypeController;
 use App\Http\Controllers\Expenses\ExpenseController;
 use App\Http\Controllers\Expenses\ExpenseTypeController;
+use App\Http\Controllers\Ledger\SupplierLedgerController;
 use App\Http\Controllers\Pos\InvoiceController;
 use App\Http\Controllers\Pos\PosController;
 use App\Http\Controllers\Pos\ReturnsController;
@@ -21,7 +22,6 @@ use App\Http\Controllers\Purchases\ReturnPurchaseController;
 use App\Http\Controllers\Settings\PaymentOptionController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Suppliers\SupplierController;
-use App\Http\Controllers\Suppliers\SupplierLedgerController;
 use App\Http\Controllers\Suppliers\SupplierPaymentsController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\RolePermissionController;
@@ -107,8 +107,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('supplier-payments', [SupplierPaymentsController::class, 'store']);
     // Show a specific payment and ensure it belongs to a supplier
     Route::get('supplier-payments/{supplierId}', [SupplierPaymentsController::class, 'show']);
-    Route::get('/suppliers/{supplier}/ledger',[SupplierLedgerController::class, 'supplierLedger']);
-    // PURCHASES
+    Route::get('/suppliers/{supplier}/payments-ledger',[SupplierLedgerController::class, 'supplierPaymentsLedger']);
+    Route::get('/suppliers/{supplier}/invoice-ledger',[SupplierLedgerController::class, 'supplierInvoiceLedger']);
+    // PURCHASES    
     Route::post('/purchases',[PurchaseController::class,'store']);
     Route::get('/purchases',[PurchaseController::class,'index']);
     Route::get('/purchases/{id}',[PurchaseController::class,'show']);

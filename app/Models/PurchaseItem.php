@@ -18,7 +18,6 @@ class PurchaseItem extends Model
         'tax_percent',
         'status',
     ];
-
     /* -------------------------
      | Relationships
      |-------------------------- */

@@ -157,7 +157,6 @@ class SupplierController extends Controller
     public function restore($id)
     {
         Supplier::withTrashed()->findOrFail($id)->restore();
-
         return response()->json([
             'success' => true,
             'message' => 'Supplier restored successfully',
@@ -167,7 +166,6 @@ class SupplierController extends Controller
     public function forceDelete($id)
     {
         Supplier::withTrashed()->findOrFail($id)->forceDelete();
-
         return response()->json([
             'success' => true,
             'message' => 'Supplier permanently deleted',
