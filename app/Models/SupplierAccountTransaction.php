@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierAccountTransaction extends Model
 {
+    const TYPE_DEBIT  = 'debit';
+    const TYPE_CREDIT = 'credit';
     protected $fillable = [
         'supplier_account_id',
         'purchase_id',
@@ -32,7 +34,10 @@ class SupplierAccountTransaction extends Model
     {
         return $this->belongsTo(ProductBatch::class);
     }
-
+    public function purchase()
+    {
+        return $this->belongsTo(Purchase::class, 'purchase_id');
+    }
     /**
      * Optional link to payment (if using separate table)
      */
@@ -40,4 +45,6 @@ class SupplierAccountTransaction extends Model
     {
         return $this->belongsTo(SupplierPayment::class, 'supplier_payment_id');
     }
+
+    
 }

@@ -16,13 +16,17 @@ use Illuminate\Support\Facades\DB;
 class ReturnsController extends Controller
 {
 
-
     public function locateSaleByInvoiceNumber(string $invoiceNumber)
     {
-        $invoice = Invoice::with(['sale.items', 'sale.customer', 'sale.payments'])
+        $invoice = Invoice::with([
+            'sale.items.returns',       // load returns to calculate remaining quantity
+            'sale.items.variant.product',
+            'sale.items.variant.value',
+            'sale.customer',
+            'sale.payments'
+        ])
             ->where('invoice_number', $invoiceNumber)
             ->first();
-
         if (!$invoice) {
             return response()->json([
                 'success' => false,
@@ -30,9 +34,7 @@ class ReturnsController extends Controller
                 'data' => null,
             ], 404);
         }
-
         $sale = $invoice->sale;
-
         $data = [
             'invoice_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
@@ -42,19 +44,29 @@ class ReturnsController extends Controller
             'payment_method' => $sale->payment_method,
             'status' => $sale->status,
             'customer' => [
-                'id' => $sale->customer->id,
-                'name' => $sale->customer->name,
-                'phone' => $sale->customer->phone,
+                'id' => $sale->customer->id ?? null,
+                'name' => $sale->customer->name ?? null,
+                'phone' => $sale->customer->phone ?? null,
             ],
-            'items' => $sale->items->map(function ($item) {
-                return [
-                    'sale_item_id' => $item->id,
-                    'variant_id' => $item->variant_id,
-                    'product_name' => $item->variant->product->name,
-                    'quantity' => $item->quantity,
-                    'unit_price' => $item->unit_price + ($item->tax_amount / $item->quantity),
-                ];
-            }),
+            'items' => $sale->items
+                ->map(function ($item) {
+                    // Calculate remaining quantity available for return
+                    $returnedQty = $item->returns->sum('quantity');
+                    $remainingQty = max($item->quantity - $returnedQty, 0);
+                    if ($remainingQty <= 0) {
+                        return null; // Skip fully returned items
+                    }
+                    return [
+                        'sale_item_id' => $item->id,
+                        'variant_id' => $item->variant_id,
+                        'product_id' => $item->variant->product->id,
+                        'product_name' => $item->variant->product->name . ' ' . optional($item->variant->value)->value,
+                        'quantity' => $remainingQty,
+                        'unit_price' => $item->unit_price + ($item->tax_amount / $item->quantity),
+                    ];
+                })
+                ->filter()   // remove null items
+                ->values(), // reindex as proper array
             'payments' => $sale->payments->map(function ($payment) {
                 return [
                     'id' => $payment->id,
@@ -64,15 +76,12 @@ class ReturnsController extends Controller
                 ];
             }),
         ];
-
         return response()->json([
             'success' => true,
             'message' => 'Invoice found successfully',
             'data' => $data,
         ]);
     }
-
-
 
 
     public function processReturn(Request $request)
@@ -96,7 +105,8 @@ class ReturnsController extends Controller
             $totalAmount = 0;
             // Step 3: Validate each return item quantity and calculate total
             foreach ($validated['items'] as $item) {
-                $saleItem = $sale->items->find($item['sale_item_id']);
+                $saleItem = $sale->items->findOrFail($item['sale_item_id']);
+
                 $unitPrice = $saleItem->unit_price + ($saleItem->tax_amount / $saleItem->quantity);
                 // Prevent over-returning
                 $alreadyReturnedQty = $saleItem->returns->sum('quantity'); // assumes relation exists

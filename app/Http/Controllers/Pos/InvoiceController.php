@@ -28,6 +28,7 @@ class InvoiceController extends Controller
                 'sale:id,customer_id,total_amount,grand_total,sale_date', // Added sale_date
                 'sale.customer:id,name,customer_type_id',
                 'sale.customer.type:id,name',
+                'sale.items'
             ])
             ->orderByDesc('invoices.id')
             ->paginate(20);
@@ -46,6 +47,7 @@ class InvoiceController extends Controller
                 'total_amount' => $grand,
                 'total_paid' => $paid,
                 'balance' => $grand - $paid,
+                'items'=> $sale->items->count(),
             ];
         });
 

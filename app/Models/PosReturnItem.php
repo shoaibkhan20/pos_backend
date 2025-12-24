@@ -10,7 +10,6 @@ class PosReturnItem extends Model
     use HasFactory;
 
     protected $table = 'pos_return_items';
-
     protected $fillable = [
         'return_id',
         'sale_item_id',

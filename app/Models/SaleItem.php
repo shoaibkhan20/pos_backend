@@ -15,6 +15,7 @@ class SaleItem extends Model
         "tax_rate",
         "tax_amount"
     ];
+    
     public function sale()
     {
         return $this->belongsTo(Sale::class);

@@ -5457,7 +5457,7 @@ namespace App\Models {
      * @property string|null $book_number
      * @property string|null $article_number
      * @property string|null $description
-     * @property decimal:2 $applicable_tax
+     * @property float $applicable_tax
      * @property mixed $tax_type_id
      * @property integer|null $base_unit_value
      * @property string|null $base_unit_name
@@ -5817,11 +5817,11 @@ namespace App\Models {
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property mixed $supplier_id
-     * @property decimal:2|null $applicable_tax
-     * @property decimal:2|null $selling_price
-     * @property decimal:2|null $purchase_price
+     * @property float|null $applicable_tax
+     * @property float|null $selling_price
+     * @property float|null $purchase_price
      * @property string|null $lot_number
-     * @property decimal:2|null $base_price
+     * @property float|null $base_price
      * @property string|null $rack_number
      * @property string|null $warehouse_location
      * @property integer $quantity
@@ -6491,7 +6491,7 @@ namespace App\Models {
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property \Illuminate\Support\Carbon|null $effective_to
      * @property \Illuminate\Support\Carbon|null $effective_from
-     * @property decimal:2 $price
+     * @property float $price
      * @property mixed $product_id
      * @property mixed $customer_type_id
      * @property int $id
@@ -12008,6 +12008,7 @@ namespace App\Models {
      * @property int $id
      * @property-read \App\Models\SupplierAccount $account
      * @property-read \App\Models\ProductBatch $productBatch
+     * @property-read \App\Models\Purchase $purchase
      * @property-read \App\Models\SupplierPayment $payment
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction whereSupplierAccountId($value)

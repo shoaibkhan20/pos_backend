@@ -302,7 +302,6 @@ class PurchaseController extends Controller
                 if (! $variantId && ! $product->is_variant_product) {
                     $variantId = $product->variants->first()->id;
                 }
-
                 $purchaseItem = PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'product_id' => $product->id,
@@ -315,7 +314,6 @@ class PurchaseController extends Controller
                     'tax_percent' => $item['tax_percent'] ?? 0,
                     'status' => $item['status'] ?? $purchase->status,
                 ]);
-
                 // StockMovement::create([
                 //     'variant_id' => $variantId,
                 //     'movement_type' => 'in',
@@ -323,7 +321,6 @@ class PurchaseController extends Controller
                 //     'reference_type' => ProductBatch::class,
                 //     'reference_id' => $batch->id,
                 // ]);
-
                 $totalAmount += ($qty * $unitPrice);
             }
 
@@ -365,7 +362,7 @@ class PurchaseController extends Controller
                     $paymentData['amount'],
                     $payment,
                     'Purchase time payment',
-                    $purchase->id,
+                    // $purchase->id,
                 );
 
                 if ($totalAmount > 0) {
@@ -388,11 +385,9 @@ class PurchaseController extends Controller
                     }
                 }
             }
-
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
             // -----------------------------------
-
             if ($totalPayments > 0) {
                 if ($totalPayments < $totalAmount) {
                     $due = $totalAmount - $totalPayments;
