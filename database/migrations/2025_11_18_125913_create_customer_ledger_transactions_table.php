@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('customer_id')->constrained()->cascadeOnDelete();
             $table->foreignId('sale_id')->nullable()->constrained()->cascadeOnDelete();
-            $table->foreignId('sale_payment_id')->nullable()->constrained()->cascadeOnDelete();
+            $table->foreignId('sale_payment_id')->nullable()->constrained()->nullOnDelete();
             $table->enum('type', ['debit', 'credit', 'adjustment', 'refund']);
             $table->decimal('amount', 15, 2);
             $table->decimal('balance_after', 15, 2);

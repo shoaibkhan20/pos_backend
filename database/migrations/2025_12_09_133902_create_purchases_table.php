@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('purchases', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('supplier_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('supplier_id')->constrained()->nullOnDelete();
             $table->string('invoice_no')->nullable();
             $table->date('invoice_date')->nullable();
             $table->decimal('total_amount', 12, 2)->default(0);
