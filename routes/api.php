@@ -4,6 +4,7 @@ use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Customers\CustomerTypeController;
 use App\Http\Controllers\Expenses\ExpenseController;
 use App\Http\Controllers\Expenses\ExpenseTypeController;
+use App\Http\Controllers\Ledger\CustomerLedgerController;
 use App\Http\Controllers\Ledger\SupplierLedgerController;
 use App\Http\Controllers\Pos\InvoiceController;
 use App\Http\Controllers\Pos\PosController;
@@ -80,8 +81,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/pos/sell', [PosController::class, 'sell']);
     Route::get('/pos/sales', [PosController::class, 'sales']);
 
-    Route::get('/pos/invoice/{invoiceNumber}',[ReturnsController::class,'locateSaleByInvoiceNumber']);
-    Route::post('/pos/returns',[ReturnsController::class,'processReturn']);
+    Route::get('/pos/invoice/{invoiceNumber}', [ReturnsController::class, 'locateSaleByInvoiceNumber']);
+    Route::post('/pos/returns', [ReturnsController::class, 'processReturn']);
     // invoices
     Route::apiResource('invoices', InvoiceController::class);
 
@@ -89,14 +90,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
 
-    // Customerledger
-    Route::get('/ledger', [CustomerController::class, 'getLedger']);
+
 
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
     Route::post('/settings/save', [SettingController::class, 'save']);
     Route::apiResource('/settings/payment-options', PaymentOptionController::class);
-
     // Suppliers
     Route::apiResource('/suppliers', SupplierController::class);
     Route::patch('/suppliers/{id}/status', [SupplierController::class, 'updateStatus']);
@@ -107,14 +106,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('supplier-payments', [SupplierPaymentsController::class, 'store']);
     // Show a specific payment and ensure it belongs to a supplier
     Route::get('supplier-payments/{supplierId}', [SupplierPaymentsController::class, 'show']);
-    Route::get('/suppliers/{supplier}/payments-ledger',[SupplierLedgerController::class, 'supplierPaymentsLedger']);
-    Route::get('/suppliers/{supplier}/invoice-ledger',[SupplierLedgerController::class, 'supplierInvoiceLedger']);
     // PURCHASES    
-    Route::post('/purchases',[PurchaseController::class,'store']);
-    Route::get('/purchases',[PurchaseController::class,'index']);
-    Route::get('/purchases/{id}',[PurchaseController::class,'show']);
-    Route::post('/purchases/{id}/receive',[PurchaseController::class,'receiveQuantity']);
-    Route::post('/purchases/{id}/return',[ReturnPurchaseController::class,'store']);
+    Route::post('/purchases', [PurchaseController::class, 'store']);
+    Route::get('/purchases', [PurchaseController::class, 'index']);
+    Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
+    Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receiveQuantity']);
+    Route::post('/purchases/{id}/return', [ReturnPurchaseController::class, 'store']);
+
+    //LEDGER
+    Route::get('/suppliers/{supplier}/invoice-ledger', [SupplierLedgerController::class, 'supplierInvoiceLedger']);
+    Route::get('/suppliers/{supplier}/payments-ledger', [SupplierLedgerController::class, 'supplierPaymentsLedger']);
+
+    Route::get('/customers/{customerId}/invoice-ledger', [CustomerLedgerController::class, 'customerInvoiceLedger']);
+    Route::get('/ledger', [CustomerController::class, 'getLedger']);
+
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
 });

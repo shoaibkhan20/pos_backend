@@ -4801,28 +4801,12 @@ namespace App\Models {
     /**
      * App\Models\PosReturn
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $reason
-     * @property mixed $refund_status
-     * @property float $total_amount
-     * @property mixed $customer_id
-     * @property mixed $sale_id
-     * @property int $id
      * @property-read \App\Models\Sale $sale
      * @property-read \App\Models\Customer $customer
      * @property-read \App\Models\User $creator
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PosReturnItem> $returnItems
      * @property-read int|null $returnItems_count
      * @property-read \App\Models\Refund $refund
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereSaleId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereCustomerId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereTotalAmount($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereRefundStatus($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereReason($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturn>|PosReturn query()
@@ -5126,27 +5110,9 @@ namespace App\Models {
     /**
      * App\Models\PosReturnItem
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property float $subtotal
-     * @property float $unit_price
-     * @property mixed $quantity
-     * @property mixed $product_id
-     * @property mixed $sale_item_id
-     * @property mixed $return_id
-     * @property int $id
      * @property-read \App\Models\PosReturn $posReturn
      * @property-read \App\Models\SaleItem $saleItem
      * @property-read \App\Models\Product $product
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereReturnId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereSaleItemId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereProductId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereQuantity($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereUnitPrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereSubtotal($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PosReturnItem>|PosReturnItem query()
@@ -5814,9 +5780,9 @@ namespace App\Models {
     /**
      * App\Models\ProductBatch
      *
+     * @property mixed $supplier_id
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
-     * @property mixed $supplier_id
      * @property float|null $applicable_tax
      * @property float|null $selling_price
      * @property float|null $purchase_price
@@ -5861,9 +5827,9 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch wherePurchasePrice($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereSellingPrice($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereApplicableTax($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereSupplierId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereUpdatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch whereSupplierId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<ProductBatch>|ProductBatch query()
@@ -7454,7 +7420,6 @@ namespace App\Models {
      * @property string|null $notes
      * @property mixed $payment_status
      * @property mixed $status
-     * @property float|null $due_amount
      * @property float $total_amount
      * @property datetime:Y-m-d|null $invoice_date
      * @property string|null $invoice_no
@@ -7472,7 +7437,6 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereInvoiceNo($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereInvoiceDate($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereTotalAmount($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereDueAmount($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereStatus($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase wherePaymentStatus($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Purchase>|Purchase whereNotes($value)
@@ -7783,19 +7747,6 @@ namespace App\Models {
     /**
      * App\Models\PurchaseItem
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property mixed $status
-     * @property float $tax_percent
-     * @property float $sale_price
-     * @property float $purchase_price
-     * @property mixed $received_quantity
-     * @property mixed $quantity
-     * @property mixed $batch_id
-     * @property mixed $variant_id
-     * @property mixed $product_id
-     * @property mixed $purchase_id
-     * @property int $id
      * @property-read \App\Models\Purchase $purchase
      * @property-read \App\Models\Product $product
      * @property-read \App\Models\ProductVariant $productVariation
@@ -7804,19 +7755,6 @@ namespace App\Models {
      * @property-read int|null $receivings_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PurchaseItemReturn> $returns
      * @property-read int|null $returns_count
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem wherePurchaseId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereProductId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereVariantId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereBatchId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereQuantity($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereReceivedQuantity($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem wherePurchasePrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereSalePrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereTaxPercent($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereStatus($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem query()
@@ -8120,23 +8058,7 @@ namespace App\Models {
     /**
      * App\Models\PurchaseItemReceiving
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $remarks
-     * @property string|null $batch_no
-     * @property \Illuminate\Support\Carbon $received_at
-     * @property mixed $received_quantity
-     * @property mixed $purchase_item_id
-     * @property int $id
      * @property-read \App\Models\PurchaseItem $purchaseItem
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving wherePurchaseItemId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereReceivedQuantity($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereReceivedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereBatchNo($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereRemarks($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReceiving>|PurchaseItemReceiving query()
@@ -8440,21 +8362,7 @@ namespace App\Models {
     /**
      * App\Models\PurchaseItemReturn
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $remarks
-     * @property string $reason
-     * @property mixed $quantity
-     * @property mixed $purchase_item_id
-     * @property int $id
      * @property-read \App\Models\PurchaseItem $purchaseItem
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn wherePurchaseItemId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereQuantity($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereReason($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereRemarks($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItemReturn>|PurchaseItemReturn query()
@@ -8758,24 +8666,8 @@ namespace App\Models {
     /**
      * App\Models\Refund
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $processed_at
-     * @property mixed $processed_by
-     * @property mixed $method
-     * @property float $amount
-     * @property mixed $return_id
-     * @property int $id
      * @property-read \App\Models\PosReturn $posReturn
      * @property-read \App\Models\User $processor
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereReturnId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereAmount($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereMethod($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereProcessedBy($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereProcessedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<Refund>|Refund query()
@@ -9083,7 +8975,7 @@ namespace App\Models {
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property mixed $status
      * @property mixed $payment_method
-     * @property string $sale_date
+     * @property \Illuminate\Support\Carbon $sale_date
      * @property float $grand_total
      * @property float $discount_amount
      * @property float $total_amount
@@ -9416,24 +9308,8 @@ namespace App\Models {
     /**
      * App\Models\SaleCustomer
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $customer_email
-     * @property string|null $customer_phone
-     * @property string|null $customer_name
-     * @property mixed $customer_id
-     * @property mixed $sale_id
-     * @property int $id
      * @property-read \App\Models\Sale $sale
      * @property-read \App\Models\Customer $customer
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereSaleId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereCustomerId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereCustomerName($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereCustomerPhone($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereCustomerEmail($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SaleCustomer>|SaleCustomer query()
@@ -9739,9 +9615,9 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
-     * @property float $tax_rate
-     * @property float $tax_amount
      * @property float $total_price
+     * @property float $tax_amount
+     * @property float $tax_rate
      * @property float $unit_price
      * @property mixed $quantity
      * @property mixed $variant_id
@@ -9756,9 +9632,9 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereVariantId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereUnitPrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTotalPrice($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTaxAmount($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTaxRate($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTaxAmount($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereTotalPrice($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SaleItem>|SaleItem newModelQuery()
@@ -11996,7 +11872,6 @@ namespace App\Models {
     /**
      * App\Models\SupplierAccountTransaction
      *
-     * @property mixed $purchase_id
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property string|null $remarks
@@ -12019,7 +11894,6 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction whereRemarks($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction whereUpdatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction wherePurchaseId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<SupplierAccountTransaction>|SupplierAccountTransaction query()
@@ -13277,23 +13151,9 @@ namespace App\Models {
     /**
      * App\Models\UnitConversion
      *
-     * @property \Illuminate\Support\Carbon|null $updated_at
-     * @property \Illuminate\Support\Carbon|null $created_at
-     * @property float $conversion_factor
-     * @property mixed $to_unit_id
-     * @property mixed $from_unit_id
-     * @property mixed $product_id
-     * @property int $id
      * @property-read \App\Models\Product $product
      * @property-read \App\Models\Unit $fromUnit
      * @property-read \App\Models\Unit $toUnit
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereProductId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereFromUnitId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereToUnitId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereConversionFactor($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereCreatedAt($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<UnitConversion>|UnitConversion query()

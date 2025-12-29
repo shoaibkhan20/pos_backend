@@ -16,6 +16,9 @@ class Sale extends Model
         'payment_method',
         'status',
     ];
+    protected $casts = [
+        'sale_date'=>'date'
+    ];
 
     public function items()
     {

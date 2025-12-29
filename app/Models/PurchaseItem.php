@@ -63,7 +63,7 @@ class PurchaseItem extends Model
     {
         return $this->receivings()->sum('received_quantity');
     }
-
+    
     public function remainingQuantity()
     {
         return $this->quantity - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());

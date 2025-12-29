@@ -13,8 +13,8 @@ class UnitSeeder extends Seeder
         Unit::insert([
             ['name' => 'Piece', 'abbreviation' => 'pc'],
             ['name' => 'Kilogram', 'abbreviation' => 'kg'],
-            ['name' => 'Liter', 'abbreviation' => 'l'],
-            ['name' => 'Meter', 'abbreviation' => 'm'],
+            ['name' => 'Liter', 'abbreviation' => 'L'],
+            ['name' => 'Meter', 'abbreviation' => 'M'],
         ]);
     }
 }

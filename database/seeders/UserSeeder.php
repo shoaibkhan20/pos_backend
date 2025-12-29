@@ -14,18 +14,25 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         User::create([
-            'name' => 'SuperAdmin',
+            'name' => 'Shoaib',
             'email' => 'muhammadshoaibk065@gmail.com',
-            'mobile' => '12345678', // Changed from 'phone' to 'mobile'
-            'cnic' => '1234567890123', // Add CNIC field
-            'password' => Hash::make('password123'),
+            'mobile' => '12345678123', // Changed from 'phone' to 'mobile'
+            'cnic' => '1234567894123', // Add CNIC field
+            'password' => Hash::make('123456'),
         ]);
         
         User::create([
             'name' => 'uzair',
             'email' => 'muhammaduzair2542@gmail.com',
-            'password' =>Hash::make('password123'),
+            'password' =>Hash::make('123456'),
             'mobile' => '030012345671',
+            'cnic' => '12345-6789312-3',
+        ]);
+        User::create([
+            'name' => 'Shahnawaz',
+            'email' => 'shahnawaznaveed261@gmail.com',
+            'password' =>Hash::make('123456'),
+            'mobile' => '03001234531',
             'cnic' => '12345-6789012-3',
         ]);
 

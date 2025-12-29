@@ -39,7 +39,6 @@ return new class extends Migration {
             $table->text('description')->nullable();
             $table->string('article_number')->nullable();
             $table->string('book_number')->nullable();
-
             $table->boolean('is_variant_product')->default(false);
             $table->string('barcode')->nullable();
 

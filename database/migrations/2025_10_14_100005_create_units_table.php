@@ -17,7 +17,6 @@ return new class extends Migration
             $table->string('abbreviation', 10);
             $table->timestamps();
         });
-
     }
 
     /**

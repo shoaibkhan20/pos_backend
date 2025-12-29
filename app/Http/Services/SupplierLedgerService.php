@@ -22,11 +22,8 @@ class SupplierLedgerService
         ?int $purchaseId = null,
         ?int $supplierPaymentId = null,
         ?string $remarks = null
-    ): SupplierAccountTransaction
-    {
-        return DB::transaction(function () use (
-            $account, $amount, $purchaseId, $supplierPaymentId, $remarks
-        ) {
+    ): SupplierAccountTransaction {
+        return DB::transaction(function () use ($account, $amount, $purchaseId, $supplierPaymentId, $remarks) {
 
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
@@ -39,13 +36,13 @@ class SupplierLedgerService
 
             // Create transaction
             return SupplierAccountTransaction::create([
-                'supplier_account_id'   => $account->id,
-                'purchase_id'           => $purchaseId,
-                'supplier_payment_id'   => $supplierPaymentId,
-                'type'                  => 'debit',
-                'amount'                => $amount,
-                'balance_after'         => $newBalance,
-                'remarks'               => $remarks,
+                'supplier_account_id' => $account->id,
+                'purchase_id' => $purchaseId,
+                'supplier_payment_id' => $supplierPaymentId,
+                'type' => 'debit',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'remarks' => $remarks,
             ]);
         });
     }
@@ -58,13 +55,11 @@ class SupplierLedgerService
     public function credit(
         SupplierAccount $account,
         float $amount,
-        SupplierPayment $payment,
+        ?SupplierPayment $payment = null,
         ?string $remarks = null,
         ?int $purchaseId = null,
-    ): SupplierAccountTransaction
-    {
-        return DB::transaction(function () use ($account, $amount,$purchaseId, $payment, $remarks) {
-
+    ): SupplierAccountTransaction {
+        return DB::transaction(function () use ($account, $amount, $purchaseId, $payment, $remarks) {
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
@@ -75,16 +70,17 @@ class SupplierLedgerService
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id'   => $account->id,
-                'supplier_payment_id'   => $payment->id,
-                'purchase_id'           => $purchaseId, // credits never link to purchase directly
-                'type'                  => 'credit',
-                'amount'                => $amount,
-                'balance_after'         => $newBalance,
-                'remarks'               => $remarks,
+                'supplier_account_id' => $account->id,
+                'supplier_payment_id' => $payment?->id, // null-safe now
+                'purchase_id' => $purchaseId,
+                'type' => 'credit',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'remarks' => $remarks,
             ]);
         });
     }
+
 
 
     /**
@@ -95,8 +91,7 @@ class SupplierLedgerService
         float $amount,
         ?int $purchaseId = null,
         ?string $remarks = null
-    ): SupplierAccountTransaction
-    {
+    ): SupplierAccountTransaction {
         return DB::transaction(function () use ($account, $amount, $purchaseId, $remarks) {
 
             if ($amount <= 0) {
@@ -109,13 +104,13 @@ class SupplierLedgerService
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id'   => $account->id,
-                'purchase_id'           => $purchaseId,
-                'supplier_payment_id'   => null,
-                'type'                  => 'return',
-                'amount'                => $amount,
-                'balance_after'         => $newBalance,
-                'remarks'               => $remarks,
+                'supplier_account_id' => $account->id,
+                'purchase_id' => $purchaseId,
+                'supplier_payment_id' => null,
+                'type' => 'return',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'remarks' => $remarks,
             ]);
         });
     }
@@ -130,11 +125,8 @@ class SupplierLedgerService
         string $remarks,
         ?int $purchaseId = null,
         ?int $supplierPaymentId = null
-    ): SupplierAccountTransaction
-    {
-        return DB::transaction(function () use (
-            $account, $amount, $remarks, $purchaseId, $supplierPaymentId
-        ) {
+    ): SupplierAccountTransaction {
+        return DB::transaction(function () use ($account, $amount, $remarks, $purchaseId, $supplierPaymentId) {
 
             if ($amount == 0) {
                 throw new Exception("Adjustment amount cannot be zero.");
@@ -145,13 +137,13 @@ class SupplierLedgerService
             $account->save();
 
             return SupplierAccountTransaction::create([
-                'supplier_account_id'   => $account->id,
-                'purchase_id'           => $purchaseId,
-                'supplier_payment_id'   => $supplierPaymentId,
-                'type'                  => 'adjustment',
-                'amount'                => $amount,
-                'balance_after'         => $newBalance,
-                'remarks'               => $remarks,
+                'supplier_account_id' => $account->id,
+                'purchase_id' => $purchaseId,
+                'supplier_payment_id' => $supplierPaymentId,
+                'type' => 'adjustment',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'remarks' => $remarks,
             ]);
         });
     }

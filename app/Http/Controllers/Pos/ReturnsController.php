@@ -122,6 +122,7 @@ class ReturnsController extends Controller
                 'total_amount' => $totalAmount,
                 'reason' => $validated['reason'] ?? null,
             ]);
+            
             Refund::create([
                 'return_id' => $posReturn->id,
                 'amount' => $totalAmount,

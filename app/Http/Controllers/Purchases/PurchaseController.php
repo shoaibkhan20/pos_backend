@@ -364,7 +364,7 @@ class PurchaseController extends Controller
                     $paymentData['amount'],
                     $payment,
                     'Purchase time payment',
-                    // $purchase->id,
+                    $purchase->id,
                 );
 
                 if ($totalAmount > 0) {
@@ -539,7 +539,7 @@ class PurchaseController extends Controller
         ], 200);
     }
 
-    public function receiveQuantity(Request $request)
+    public function receiveQuantity(Request $request,$id)
     {
         $validated = $request->validate([
             'purchase_item_id' => ['required', 'exists:purchase_items,id'],
@@ -549,6 +549,9 @@ class PurchaseController extends Controller
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
         ]);
+
+        $purchase = Purchase::findOrFail($id);
+        
 
         DB::transaction(function () use ($validated) {
             /** @var PurchaseItem $purchaseItem */
@@ -573,7 +576,6 @@ class PurchaseController extends Controller
                 'purchase_price' => ($purchaseItem->purchase_price <= 0 && isset($validated['purchase_price']))
                     ? $validated['purchase_price']
                     : $purchaseItem->purchase_price,
-
                 'sale_price' => ($purchaseItem->sale_price <= 0 && isset($validated['sale_price']))
                     ? $validated['sale_price']
                     : $purchaseItem->sale_price,
@@ -597,7 +599,6 @@ class PurchaseController extends Controller
                 ]);
             }
         });
-
         return response()->json([
             'message' => 'Purchase item receiving recorded successfully',
         ], 201);
