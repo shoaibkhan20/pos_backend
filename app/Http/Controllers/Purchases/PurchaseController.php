@@ -14,7 +14,9 @@ use App\Models\SupplierAccount;
 use App\Models\SupplierPayment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Carbon\Carbon;
 
 class PurchaseController extends Controller
 {
@@ -298,12 +300,17 @@ class PurchaseController extends Controller
                 $qty = $item['quantity'];
                 $unitPrice = $item['purchase_price'] ?? 0;
                 // Variant resolution
-                $variantId;
-                if (!empty($item['variant_id']) && !$product->is_variant_product) {
-                    $variantId = $product->variants->first()->id;
-                } else {
-                    $variantId = $item['variant_id'];
+                $variantId = $item['variant_id'] ?? null;
+                // Always resolve a variant if not provided
+                if (!$variantId) {
+                    $variant = $product->defaultVariant()->first()
+                        ?? $product->variants()->first();
+                    if (!$variant) {
+                        throw new \Exception("No variant found for product ID {$product->id}");
+                    }
+                    $variantId = $variant->id;
                 }
+
                 $purchaseItem = PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'product_id' => $product->id,
@@ -539,19 +546,35 @@ class PurchaseController extends Controller
         ], 200);
     }
 
-    public function receiveQuantity(Request $request,$id)
+
+    public function receiveQuantity(Request $request, $id)
     {
         $validated = $request->validate([
             'purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'received_quantity' => ['required', 'integer', 'min:1'],
             'purchase_price' => ['nullable'],
             'sale_price' => ['nullable'],
-            'received_at' => ['nullable', 'date'],
+            'received_at' => ['nullable'],
             'remarks' => ['nullable', 'string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
-        
+
+        // Convert any date format to MySQL datetime
+        if (!empty($validated['received_at'])) {
+            try {
+                $validated['received_at'] = Carbon::parse($validated['received_at'])->format('Y-m-d H:i:s');
+            } catch (\Exception $e) {
+                throw ValidationException::withMessages([
+                    'received_at' => 'Invalid date format provided.',
+                ]);
+            }
+        } else {
+            $validated['received_at'] = now();
+        }
+
+        $purchase = Purchase::findOrFail($id);
+
 
         DB::transaction(function () use ($validated) {
             /** @var PurchaseItem $purchaseItem */
