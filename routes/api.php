@@ -34,6 +34,11 @@ Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/auth/validate', function () {
+        return response()->json(['success' => true]);
+    });
+    
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/users', [UserController::class, 'register']);
     Route::get('/users', [UserController::class, 'index']);
