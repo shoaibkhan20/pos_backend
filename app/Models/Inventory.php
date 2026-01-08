@@ -14,12 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 class Inventory extends Model
 {
     use HasFactory, LogsActivity;
-
-    public function logs()
-    {
-        return $this->morphMany(ActivityLog::class, 'model');
-    }
-
     protected $fillable = [
         'variant_id',
         'current_stock',
@@ -32,5 +26,10 @@ class Inventory extends Model
     public function variant()
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
+    }
+
+    public function logs()
+    {
+        return $this->morphMany(ActivityLog::class, 'model');
     }
 }

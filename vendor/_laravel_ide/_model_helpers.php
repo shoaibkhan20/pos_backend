@@ -3854,9 +3854,9 @@ namespace App\Models {
      * @property mixed $current_stock
      * @property mixed $variant_id
      * @property int $id
+     * @property-read \App\Models\ProductVariant $variant
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ActivityLog> $logs
      * @property-read int|null $logs_count
-     * @property-read \App\Models\ProductVariant $variant
      * @method static \Illuminate\Database\Eloquent\Builder<Inventory>|Inventory whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Inventory>|Inventory whereVariantId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Inventory>|Inventory whereCurrentStock($value)

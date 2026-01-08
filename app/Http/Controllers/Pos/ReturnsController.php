@@ -40,6 +40,7 @@ class ReturnsController extends Controller
             'invoice_number' => $invoice->invoice_number,
             'sale_id' => $sale->id,
             'sale_date' => $sale->sale_date,
+            'total_amount'=>$sale->total_amount,
             'grand_total' => $sale->grand_total,
             'payment_method' => $sale->payment_method,
             'status' => $sale->status,

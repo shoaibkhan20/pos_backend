@@ -32,16 +32,13 @@ class ReturnPurchaseController extends Controller
 
         $purchase = Purchase::findOrFail($id);
         $supplier = Supplier::with('account')->findOrFail($purchase->supplier_id);
-
         DB::transaction(function () use ($validated, $supplier, $purchase) {
             $returnedAmount = 0;
-
             foreach ($validated['items'] as $item) {
                 /** @var PurchaseItem $purchaseItem */
                 $purchaseItem = PurchaseItem::lockForUpdate()
                     ->with(['product', 'productVariation'])
                     ->findOrFail($item['purchase_item_id']);
-
                 // Calculate available quantity safely
                 $availableQty = $purchaseItem->totalReceivedQuantity()
                     - $purchaseItem->totalReturnsQuantity();
@@ -51,6 +48,7 @@ class ReturnPurchaseController extends Controller
                         'quantity' => "Return quantity exceeds available quantity for purchase item ID {$purchaseItem->id}",
                     ]);
                 }
+                
                 // 1️⃣ Record return event
                 PurchaseItemReturn::create([
                     'purchase_item_id' => $purchaseItem->id,

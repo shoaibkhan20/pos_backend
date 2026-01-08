@@ -148,10 +148,8 @@ class PosController extends Controller
 
                     ],
                 ];
-
                 return $baseData;
             }
-
             // 🧩 CASE 2: Variant-based product
             $inStockVariants = $product->variants
                 ->filter(fn ($variant) => $variant->is_active &&
@@ -160,7 +158,6 @@ class PosController extends Controller
                 )
                 ->map(function ($variant) {
                     $inventory = $variant->inventory;
-
                     return [
                         'variant_id' => $variant->id,
                         'attribute' => optional(optional($variant->value)->attribute)->name,
@@ -171,13 +168,10 @@ class PosController extends Controller
                     ];
                 })
                 ->values();
-
             if ($inStockVariants->isEmpty()) {
                 return null;
             }
-
             $baseData['variants'] = $inStockVariants;
-
             return $baseData;
         })
             ->filter()
@@ -268,7 +262,7 @@ class PosController extends Controller
                     'message' => "Insufficient stock for product: {$variant->product->name}",
                 ], 400);
             }
-
+            
             // Calculate item total
             $itemTaxAmount = ($item['tax_rate'] / 100) * ($item['price'] * $item['quantity']);
             $itemTotal = ($item['price'] * $item['quantity']) + $itemTaxAmount;
@@ -320,7 +314,7 @@ class PosController extends Controller
         $paidAmount = 0;
         $paymentMethods = [];
 
-        if (! empty($validated['payments'])) {
+        if (!empty($validated['payments'])) {
             foreach ($validated['payments'] as $payment) {
                 $paidAmount += $payment['amount'];
                 SalePayment::create([

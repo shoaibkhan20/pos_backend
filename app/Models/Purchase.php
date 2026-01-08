@@ -12,7 +12,6 @@ class Purchase extends Model
         'invoice_date',
         'total_amount',
         'due_amount',
-        // 'total_tax',
         'status',
         'payment_status',
         'notes',

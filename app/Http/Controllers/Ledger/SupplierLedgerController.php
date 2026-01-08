@@ -155,9 +155,7 @@ class SupplierLedgerController extends Controller
 
         $ledger = $supplier->purchases?->map(function ($purchase) {
 
-            $totalReceived = $purchase->payments
-                    ?->where('type', 'credit')
-                ->sum('amount') ?? 0;
+            $totalReceived = $purchase->payments?->where('type', 'credit')->sum('amount') ?? 0;
 
             // -----------------------------
             // 🔹 Existing products mapping (UNCHANGED)

@@ -518,7 +518,7 @@ class PurchaseController extends Controller
                         'product_id' => $p->product_id,
                         'variant_id' => $p->variant_id,
                         'name' => $p->product->name,
-                        'quantity' => $p->quantity,
+                        'quantity' => ($p->quantity - $p->totalReceivedQuantity() + $p->totalReturnsQuantity()),
                         'received_quantity' => $p->totalReceivedQuantity(),
                         'returns_quantity' => $p->totalReturnsQuantity(),
                         'purchase_price' => $p->purchase_price,
@@ -556,6 +556,7 @@ class PurchaseController extends Controller
             'sale_price' => ['nullable'],
             'received_at' => ['nullable'],
             'remarks' => ['nullable', 'string'],
+            'batch_no' => ['nullable', 'string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
@@ -573,21 +574,18 @@ class PurchaseController extends Controller
             $validated['received_at'] = now();
         }
 
-        $purchase = Purchase::findOrFail($id);
-
-
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use ($validated, $purchase) {
             /** @var PurchaseItem $purchaseItem */
-            $purchaseItem = PurchaseItem::lockForUpdate()
-                ->findOrFail($validated['purchase_item_id']);
-            // Optional: check if received_quantity exceeds remaining
+            $purchaseItem = PurchaseItem::lockForUpdate()->findOrFail($validated['purchase_item_id']);
+
             $availableToReceive = $purchaseItem->remainingQuantity();
             if ($validated['received_quantity'] > $availableToReceive) {
                 throw ValidationException::withMessages([
                     'received_quantity' => 'Received quantity exceeds ordered quantity.',
                 ]);
             }
-            // 1️⃣ Record receiving event
+
+            // Record receiving event
             $receiving = PurchaseItemReceiving::create([
                 'purchase_item_id' => $purchaseItem->id,
                 'received_quantity' => $validated['received_quantity'],
@@ -595,6 +593,8 @@ class PurchaseController extends Controller
                 'batch_no' => $validated['batch_no'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ]);
+
+            // Update PurchaseItem prices if not set
             $purchaseItem->update([
                 'purchase_price' => ($purchaseItem->purchase_price <= 0 && isset($validated['purchase_price']))
                     ? $validated['purchase_price']
@@ -603,27 +603,54 @@ class PurchaseController extends Controller
                     ? $validated['sale_price']
                     : $purchaseItem->sale_price,
             ]);
-            if ($validated['received_quantity'] <= $availableToReceive) {
-                // 2️⃣ Update stock via StockMovement
-                StockMovement::create([
-                    'variant_id' => $purchaseItem->variant_id,
-                    'quantity' => $validated['received_quantity'],
-                    'movement_type' => 'in',
-                    'reference_id' => $receiving->id,
-                    'reference_type' => PurchaseItemReceiving::class,
-                ]);
-            } else {
-                StockMovement::create([
-                    'variant_id' => $purchaseItem->variant_id,
-                    'quantity' => $availableToReceive,
-                    'movement_type' => 'in',
-                    'reference_id' => $receiving->id,
-                    'reference_type' => PurchaseItemReceiving::class,
-                ]);
-            }
+
+            // Update stock
+            $stockQty = min($validated['received_quantity'], $availableToReceive);
+            StockMovement::create([
+                'variant_id' => $purchaseItem->variant_id,
+                'quantity' => $stockQty,
+                'movement_type' => 'in',
+                'reference_id' => $receiving->id,
+                'reference_type' => PurchaseItemReceiving::class,
+            ]);
+
+            // $product = $purchaseItem->product;
+            // $prefix = 'B'.now()->format('md');
+            // $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+            // $generatedBatch = strtoupper($prefix.'-'.str_pad($countToday, 3, '0', STR_PAD_LEFT));
+            // $batchNumber =  $generatedBatch;
+            // $hasVariants = false;
+            // $batch = ProductBatch::create([
+            //     'product_id' => $product->id,
+            //     'has_variation' => $hasVariants,
+            //     'batch_number' => $batchNumber,
+            //     'warehouse_location' => $item['warehouse_location'] ?? null,
+            //     'rack_number' => $item['rack_number'] ?? null,
+            //     'base_price' => $item['base_price'] ?? $validated['sale_price'],
+            //     'lot_number' => $item['lot_number'] ?? null,
+            //     'manufacture_date' => $item['manufacture_date'] ?? null,
+            //     'expiry_date' => $item['expiry_date'] ?? null,
+            //     'quantity' => $hasVariants ? 0 : $validated['received_quantity'],
+            //     'purchase_price' => $purchaseItem['purchase_price'],
+            //     'selling_price' => $item['sale_price'] ?? null,
+            //     'applicable_tax' => $item['tax_percent'] ?? 0,
+            //     'supplier_id' => $purchaseItem->purchase->supplier_id ?? null,
+            //     'received_date' => $validated['received_at'],
+            //     // 'received_by' => $item['received_by'] ?? $user->id,
+            //     'status' => 'active',
+            //     'remarks' => $item['remarks'] ?? null,
+            //     'has_variations' => $hasVariants,
+            // ]);
+            // Update Purchase totals
+            $receivedAmount = $stockQty * $purchaseItem->purchase_price;
+            $purchase->increment('total_amount', $receivedAmount);
+            $purchase->increment('due_amount', $receivedAmount);
         });
+
         return response()->json([
             'message' => 'Purchase item receiving recorded successfully',
+            'data' => $purchase
         ], 201);
     }
+
 }

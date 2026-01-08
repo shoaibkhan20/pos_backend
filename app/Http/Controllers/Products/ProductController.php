@@ -562,7 +562,6 @@ class ProductController extends Controller
         }
 
         $data['batches'] = $batches->values();
-
         // =======================================
         // ✅ Inventory Summary (same shape)
         // =======================================

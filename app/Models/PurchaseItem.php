@@ -21,8 +21,8 @@ class PurchaseItem extends Model
     /* -------------------------
      | Relationships
      |-------------------------- */
-
     // Belongs to Purchase
+
     public function purchase()
     {
         return $this->belongsTo(Purchase::class);
@@ -59,6 +59,7 @@ class PurchaseItem extends Model
     {
         return $this->returns()->sum('quantity');
     }
+    
     public function totalReceivedQuantity()
     {
         return $this->receivings()->sum('received_quantity');

@@ -10,7 +10,6 @@ class Sale extends Model
         'customer_id',
         'user_id',
         'total_amount',
-        // 'tax_amount',
         'grand_total',
         'sale_date',
         'payment_method',
