@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 
 class CustomerLedgerController extends Controller
 {
+
     public function customerInvoiceLedger($customerId)
     {
         $customer = Customer::with([
@@ -15,7 +16,9 @@ class CustomerLedgerController extends Controller
             'sales.payments',
             'sales.items.variant.product',
             'sales.items.returns',
+            'sales.items.borrowItem', // ✅ eager load borrowItem
         ])->find($customerId);
+
         if (!$customer) {
             return response()->json([
                 'success' => false,
@@ -24,10 +27,12 @@ class CustomerLedgerController extends Controller
                 'errors' => ['customer' => 'Invalid customer ID'],
             ], 404);
         }
+
         $totalReceived = 0.0;
         $totalInvoicesAmount = 0.0;
 
         $ledger = $customer->sales?->map(function ($sale) use (&$totalReceived, &$totalInvoicesAmount) {
+
             // -----------------------------
             // Core Financial Calculations
             // -----------------------------
@@ -35,54 +40,66 @@ class CustomerLedgerController extends Controller
             $returnsTotal = (float) ($sale->returns?->sum('total_amount') ?? 0);
             $invoiceTotal = (float) ($sale->grand_total - $returnsTotal);
             $balance = $invoiceTotal - $paymentsTotal;
-            // Accumulate summary totals3
+
             $totalInvoicesAmount += $invoiceTotal;
             $totalReceived += $paymentsTotal;
+
             // -----------------------------
-            // Items (same structure)
+            // Items (normal + borrowed)
             // -----------------------------
             $items = $sale->items?->map(function ($item) {
                 $returnedQty = (int) ($item->returns?->sum('quantity') ?? 0);
+
+                $productName = $item->is_borrowed_item
+                    ? $item->borrowItem?->item_name // borrowed item
+                    : $item->variant?->product?->name;
+
                 return [
                     'id' => $item->id,
-                    'product_id' => $item->variant?->product_id,
-                    'product' => $item->variant?->product?->name,
+                    'product_id' => $item->is_borrowed_item ? null : $item->variant?->product_id,
+                    'product' => $productName,
                     'ordered_quantity' => (int) $item->quantity,
                     'total_amount' => (float) $item->total_price,
                     'has_returns' => $returnedQty > 0,
                     'returned_quantity' => $returnedQty,
+                    'is_borrowed_item' => (bool) $item->is_borrowed_item,
                 ];
             }) ?? [];
+
             // -----------------------------
-            // Returns Summary (UNCHANGED STRUCTURE)
+            // Returns Summary
             // -----------------------------
             $returnsSummary = $sale->items
                     ?->filter(fn($item) => $item->returns?->isNotEmpty())
-                ->groupBy(fn($item) => $item->variant?->product_id)
-                ->map(function ($groupedItems) {
+                ->map(function ($item) {
+                    $productName = $item->is_borrowed_item
+                        ? $item->borrowItem?->item_name
+                        : $item->variant?->product?->name;
+
                     return [
-                        'product_id' => $groupedItems->first()->variant?->product_id,
-                        'product' => $groupedItems->first()->variant?->product?->name,
-                        'returned_quantity' => $groupedItems->sum(
-                            fn($i) => $i->returns->sum('quantity')
-                        ),
+                        'product_id' => $item->is_borrowed_item ? null : $item->variant?->product_id,
+                        'product' => $productName,
+                        'returned_quantity' => $item->returns->sum('quantity'),
                     ];
                 })
                 ->values()
                 ->all() ?? [];
+
             return [
                 'invoice_date' => $sale->sale_date?->format('Y-m-d'),
                 'invoice_number' => $sale->invoice?->invoice_number,
-                'total_amount' => $invoiceTotal,          // SAME NAME
-                'received_payment' => $paymentsTotal,     // SAME NAME
-                'balance' => $balance,                     // SAME NAME
+                'total_amount' => $invoiceTotal,
+                'received_payment' => $paymentsTotal,
+                'balance' => $balance,
                 'sale_status' => $sale->status,
                 'payment_method' => $sale->payment_method,
                 'items' => $items,
-                'returns_summary' => $returnsSummary,      // SAME STRUCTURE
+                'returns_summary' => $returnsSummary,
             ];
         }) ?? collect();
+
         $ledgerBalance = (float) ($customer->ledger?->balance ?? 0);
+
         return response()->json([
             'success' => true,
             'message' => 'Customer invoice ledger fetched successfully',
@@ -92,7 +109,7 @@ class CustomerLedgerController extends Controller
                 'email' => $customer->email,
                 'phone' => $customer->phone,
                 'balance' => $ledgerBalance,
-                'ledger' => $ledger, // SAME KEY
+                'ledger' => $ledger,
                 'summary' => [
                     'total_invoices' => $ledger->count(),
                     'total_received' => $totalReceived,
@@ -102,6 +119,7 @@ class CustomerLedgerController extends Controller
             'errors' => null,
         ]);
     }
+
 
 
     // public function customerInvoiceLedger($customerId)

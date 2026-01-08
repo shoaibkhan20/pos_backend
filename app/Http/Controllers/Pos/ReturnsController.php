@@ -19,14 +19,14 @@ class ReturnsController extends Controller
     public function locateSaleByInvoiceNumber(string $invoiceNumber)
     {
         $invoice = Invoice::with([
-            'sale.items.returns',       // load returns to calculate remaining quantity
+            'sale.items.returns',
             'sale.items.variant.product',
             'sale.items.variant.value',
+            'sale.items.borrowItem', // load borrowed items
             'sale.customer',
             'sale.payments'
-        ])
-            ->where('invoice_number', $invoiceNumber)
-            ->first();
+        ])->where('invoice_number', $invoiceNumber)->first();
+
         if (!$invoice) {
             return response()->json([
                 'success' => false,
@@ -34,13 +34,15 @@ class ReturnsController extends Controller
                 'data' => null,
             ], 404);
         }
+
         $sale = $invoice->sale;
+
         $data = [
             'invoice_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
             'sale_id' => $sale->id,
             'sale_date' => $sale->sale_date,
-            'total_amount'=>$sale->total_amount,
+            'total_amount' => $sale->total_amount,
             'grand_total' => $sale->grand_total,
             'payment_method' => $sale->payment_method,
             'status' => $sale->status,
@@ -51,38 +53,42 @@ class ReturnsController extends Controller
             ],
             'items' => $sale->items
                 ->map(function ($item) {
-                    // Calculate remaining quantity available for return
                     $returnedQty = $item->returns->sum('quantity');
                     $remainingQty = max($item->quantity - $returnedQty, 0);
-                    if ($remainingQty <= 0) {
-                        return null; // Skip fully returned items
-                    }
+                    if ($remainingQty <= 0)
+                        return null;
+
+                    // Determine product name safely
+                    $productName = $item->is_borrowed_item
+                        ? $item->borrowItem?->item_name
+                        : $item->variant?->product?->name . ' ' . optional($item->variant?->value)->value;
+
                     return [
                         'sale_item_id' => $item->id,
                         'variant_id' => $item->variant_id,
-                        'product_id' => $item->variant->product->id,
-                        'product_name' => $item->variant->product->name . ' ' . optional($item->variant->value)->value,
+                        'product_id' => $item->is_borrowed_item ? null : $item->variant?->product_id,
+                        'product_name' => $productName,
                         'quantity' => $remainingQty,
-                        'unit_price' => $item->unit_price + ($item->tax_amount / $item->quantity),
+                        'unit_price' => $item->unit_price + ($item->tax_amount / max($item->quantity, 1)),
                     ];
                 })
-                ->filter()   // remove null items
-                ->values(), // reindex as proper array
-            'payments' => $sale->payments->map(function ($payment) {
-                return [
-                    'id' => $payment->id,
-                    'amount' => $payment->amount,
-                    'payment_method' => $payment->payment_method,
-                    'payment_date' => $payment->payment_date,
-                ];
-            }),
+                ->filter()
+                ->values(),
+            'payments' => $sale->payments->map(fn($payment) => [
+                'id' => $payment->id,
+                'amount' => $payment->amount,
+                'payment_method' => $payment->payment_method,
+                'payment_date' => $payment->payment_date,
+            ]),
         ];
+
         return response()->json([
             'success' => true,
             'message' => 'Invoice found successfully',
             'data' => $data,
         ]);
     }
+
 
 
     public function processReturn(Request $request)
@@ -123,7 +129,7 @@ class ReturnsController extends Controller
                 'total_amount' => $totalAmount,
                 'reason' => $validated['reason'] ?? null,
             ]);
-            
+
             Refund::create([
                 'return_id' => $posReturn->id,
                 'amount' => $totalAmount,
@@ -133,25 +139,40 @@ class ReturnsController extends Controller
             ]);
             // Step 5: Create return items and stock movements
             foreach ($validated['items'] as $item) {
+
                 $saleItem = $sale->items->find($item['sale_item_id']);
-                $unitPrice = $saleItem->unit_price + ($saleItem->tax_amount / $saleItem->quantity);
+                if (!$saleItem)
+                    throw new \Exception("Sale item not found: {$item['sale_item_id']}");
+
+                $unitPrice = $saleItem->unit_price + ($saleItem->tax_amount / max($saleItem->quantity, 1));
+                $alreadyReturnedQty = $saleItem->returns->sum('quantity');
+                if ($item['quantity'] > ($saleItem->quantity - $alreadyReturnedQty)) {
+                    throw new \Exception("Return quantity exceeds sold quantity for item ID {$saleItem->id}.");
+                }
+                $totalAmount += $unitPrice * $item['quantity'];
                 PosReturnItem::create([
                     'return_id' => $posReturn->id,
                     'sale_item_id' => $saleItem->id,
-                    'product_id' => $saleItem->variant->product->id,
+                    // 'product_id' => $saleItem->is_borrowed_item
+                    //     ? null
+                    //     : $saleItem->variant?->product_id,
                     'quantity' => $item['quantity'],
-                    'unit_price' => $unitPrice, // server-side price
+                    'unit_price' => $unitPrice,
                     'subtotal' => $unitPrice * $item['quantity'],
                 ]);
 
-                StockMovement::create([
-                    'variant_id' => $saleItem->variant_id,
-                    'movement_type' => 'in',
-                    'quantity' => $item['quantity'],
-                    'reference_type' => PosReturn::class,
-                    'reference_id' => $posReturn->id,
-                ]);
+                // Only create stock movement if variant exists
+                if ($saleItem->variant_id) {
+                    StockMovement::create([
+                        'variant_id' => $saleItem->variant_id,
+                        'movement_type' => 'in',
+                        'quantity' => $item['quantity'],
+                        'reference_type' => PosReturn::class,
+                        'reference_id' => $posReturn->id,
+                    ]);
+                }
             }
+
 
             // Step 6: Return a slim response
             return response()->json([

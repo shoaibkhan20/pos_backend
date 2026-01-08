@@ -14,7 +14,7 @@ return new class extends Migration {
             $table->id();
             $table->foreignId('return_id')->constrained('pos_returns')->onDelete('cascade');
             $table->foreignId('sale_item_id')->constrained('sale_items')->onDelete('cascade');
-            $table->foreignId('product_id')->constrained('products')->onDelete('cascade');
+            // $table->foreignId('product_id')->constrained('products')->onDelete('cascade');
             $table->integer('quantity');
             $table->decimal('unit_price', 10, 2);
             $table->decimal('subtotal', 10, 2);
