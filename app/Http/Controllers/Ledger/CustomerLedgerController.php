@@ -38,7 +38,7 @@ class CustomerLedgerController extends Controller
             // -----------------------------
             $paymentsTotal = (float) ($sale->payments?->sum('amount') ?? 0);
             $returnsTotal = (float) ($sale->returns?->sum('total_amount') ?? 0);
-            $invoiceTotal = (float) ($sale->grand_total - $returnsTotal);
+            $invoiceTotal = (float) ($sale->grand_total);
             $balance = $invoiceTotal - $paymentsTotal;
 
             $totalInvoicesAmount += $invoiceTotal;
