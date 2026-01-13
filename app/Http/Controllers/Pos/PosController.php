@@ -77,7 +77,7 @@ class PosController extends Controller
             'brand:id,name',
             'unit:id,name',
             'taxType:id,name,rate',
-            'images:id,product_id,image_url,is_primary,display_order',
+            'images:id,imageable_id,imageable_type,image_url,is_primary,display_order',
             'variants' => function ($q) {
                 $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
                     ->with([

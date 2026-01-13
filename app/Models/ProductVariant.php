@@ -36,7 +36,7 @@ class ProductVariant extends Model
     /** Images associated with this variant. */
     public function images()
     {
-        return $this->hasMany(ProductImage::class, 'variant_id');
+        return $this->morphMany(Image::class, 'imageable');
     }
 
     /** Inventory record for this variant. */
