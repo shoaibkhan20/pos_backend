@@ -28,12 +28,10 @@ class Sale extends Model
     {
         return $this->hasMany(SalePayment::class);
     }
-
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'customer_id');
     }
-
     // public function customer()
     // {
     //     return $this->hasOne(SaleCustomer::class);

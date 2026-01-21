@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Products;
 
 use App\Http\Controllers\Controller;
 use App\Models\BatchVariant;
+use App\Models\CatalogProductArticle;
+use App\Models\CatalogProductArticleLot;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
@@ -38,7 +40,7 @@ class ProductController extends Controller
 
             // 🔹 Product-level images
             'images:id,imageable_id,imageable_type,image_url,is_primary,display_order',
-            
+
             // 🔹 Variants (with inventory and values)
             'variants:id,product_id,variant_value_id,sku,is_active',
             'variants.value:id,attribute_id,value',
@@ -47,6 +49,9 @@ class ProductController extends Controller
 
             // 🔹 Product-level prices
             'prices.customerType:id,name,discount_rate',
+
+            'articles.activeLots',
+            'articles.primaryImage',
         ])
             ->select([
                 'id',
@@ -87,12 +92,7 @@ class ProductController extends Controller
                     'tax_type' => optional($product->taxType)->name,
                     'tax_rate' => optional($product->taxType)->rate,
                 ];
-                $primaryImage = $product->images->firstWhere('is_primary', true)
-                    ?? $product->images->first();
 
-                $data['primary_image'] = $primaryImage
-                    ? asset('storage/' . $primaryImage->image_url)
-                    : null;
                 // ✅ Include product-level prices
                 $data['prices'] = $product->prices->map(fn($price) => [
                     'customer_type' => optional($price->customerType)->name,
@@ -101,6 +101,28 @@ class ProductController extends Controller
                     'effective_from' => $price->effective_from,
                     'effective_to' => $price->effective_to,
                 ]);
+
+                $productType = strtolower(optional($product->type)->name);
+
+                if ($productType === 'catalogue') {
+                    // Latest article image becomes primary
+                    $latestArticleImage = $product->articles
+                        ->flatMap(fn($article) => $article->images)
+                        ->sortBy('created_at')
+                        ->last();
+                    $data['primary_image'] = $latestArticleImage
+                        ? asset('storage/' . $latestArticleImage->image_url)
+                        : null;
+                } else {
+                    // Single / Variable products use product images
+                    $primaryImage = $product->images
+                        ->sortBy('created_at')
+                        ->last();
+                    $data['primary_image'] = $primaryImage
+                        ? asset('storage/' . $primaryImage->image_url)
+                        : null;
+                }
+
                 // ✅ Handle variant-based products
                 if ($product->is_variant_product) {
                     $data['variants'] = $product->variants->map(function ($variant) {
@@ -122,17 +144,37 @@ class ProductController extends Controller
                         'low_stock_threshold' => 5,
                     ];
                 } else {
-                    // 🔹 For non-variant products
-                    $variant = $product->variants->first();
-                    // $data['sku'] = $variant?->sku ?? $product->sku_prefix.'-DEFAULT';
-                    $data['inventory'] = $variant && $variant->inventory ? [
-                        'current_stock' => $variant->inventory->current_stock,
-                        'low_stock_threshold' => $variant->inventory->low_stock_threshold,
-                        'reorder_level' => $variant->inventory->reorder_level,
-                        'last_restocked' => $variant->inventory->last_restocked,
-                    ] : null;
-                }
 
+                    if (strtolower($product->type->name) !== 'catalogue') {
+
+                        // 🔹 Single / Variable (existing logic)
+                        $variant = $product->variants->first();
+
+                        $data['inventory'] = $variant && $variant->inventory ? [
+                            'current_stock' => $variant->inventory->current_stock,
+                            'low_stock_threshold' => $variant->inventory->low_stock_threshold,
+                            'reorder_level' => $variant->inventory->reorder_level,
+                            'last_restocked' => $variant->inventory->last_restocked,
+                        ] : null;
+
+                    } else {
+                        // 🔹 Catalogue product → sum ACTIVE lots of ALL articles
+                        $totalStock = $product->articles
+                            ->flatMap(fn($article) => $article->activeLots)
+                            ->sum('quantity');
+
+                        $data['inventory'] = [
+                            'current_stock' => $totalStock,
+                            'low_stock_threshold' => 5,
+                            'reorder_level' => 5,
+                            // 'last_restocked' => $variant->inventory->last_restocked,
+                            'articles_count' => $product->articles->count(),
+                            'lots_count' => $product->articles
+                                ->flatMap(fn($a) => $a->activeLots)
+                                ->count(),
+                        ];
+                    }
+                }
                 return $data;
             });
 
@@ -155,6 +197,7 @@ class ProductController extends Controller
     /**
      * Store a newly created resource in storage.
      */
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -168,11 +211,9 @@ class ProductController extends Controller
             // 🔹 Unit handling
             'unit' => 'nullable|string|max:100',
             'unit_value' => 'nullable|string|max:100',
-
-            // ✅ Optional base unit
+            // ✅Optional base unit
             'base_unit_name' => 'nullable|string|max:100',
             'base_unit_value' => 'nullable|numeric|min:0',
-
             'tax_type_id' => 'nullable|exists:tax_types,id',
             'description' => 'nullable|string',
             'applicable_tax' => 'nullable|numeric|min:0',
@@ -193,35 +234,39 @@ class ProductController extends Controller
             'prices.*.price' => 'required_with:prices|numeric|min:0',
             'prices.*.effective_from' => 'nullable|date',
             'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
-
-            // Variants
             // Variants
             'variants' => 'required_if:is_variant_product,true|array',
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
-
-            // 'images' => 'nullable|array',
+            // Catalog-specific
+            'articles' => 'nullable|array',
+            'articles.*.article_number' => 'required|string|max:100',
+            'articles.*.image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'articles.*.lots' => 'nullable|array',
+            'articles.*.lots.*.lot_number' => 'required|string|max:100',
+            'articles.*.lots.*.quantity' => 'required|integer|min:0',
+            'articles.*.lots.*.warehouse_location' => 'nullable|string|max:100',
+            'articles.*.lots.*.rack_number' => 'nullable|string|max:100',
+            'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
+            // direct product image for single and variable product
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
-        Log::info('Validated Array:', $validated);
 
         DB::beginTransaction();
+
+        // ----------------------------
         // ✅ Product type
-        $productTypeName = ucfirst(string: trim($validated['product_type']));
+        // ----------------------------
+        $productTypeName = ucfirst(trim($validated['product_type']));
         $productType = ProductType::firstOrCreate(
             ['name' => $productTypeName],
             ['description' => null]
         );
 
-        // // ✅ Tax type
-        // $taxTypeName = ucfirst(trim($validated['tax_type'] ?? ''));
-        // $taxType = TaxType::firstOrCreate(
-        //     ['name' => $taxTypeName],
-        //     ['rate' => 0]
-        // );
-
-        // ✅ Normalize and find/create the main unit (always lowercase)
+        // ----------------------------
+        // ✅ Normalize and find/create the main unit
+        // ----------------------------
         $unit = null;
         if (!empty($validated['unit'])) {
             $unitName = strtolower(trim($validated['unit']));
@@ -231,27 +276,24 @@ class ProductController extends Controller
             );
         }
 
-        // ---------------------------------------------
+        // ----------------------------
         // 🔹 Generate category-based SKU prefix
-        // ---------------------------------------------
+        // ----------------------------
         if (empty($validated['sku_prefix'])) {
-            $category = Category::find($validated['category_id']);
-            $categoryName = strtoupper($category->name); // e.g., 'ELEC' from 'Electronics'
-            // Find the last product in this category
+            $category = Category::findOrFail($validated['category_id']);
+            $categoryName = strtoupper($category->name);
             $lastProduct = Product::where('category_id', $category->id)
                 ->whereNotNull('sku_prefix')
                 ->orderBy('id', 'desc')
                 ->first();
-            // Extract the numeric part if exists, otherwise start from 1
-            if ($lastProduct && preg_match('/-(\d+)$/', $lastProduct->sku_prefix, $matches)) {
-                $nextNumber = (int) $matches[1] + 1;
-            } else {
-                $nextNumber = 1;
-            }
+            $nextNumber = ($lastProduct && preg_match('/-(\d+)$/', $lastProduct->sku_prefix, $matches))
+                ? (int) $matches[1] + 1
+                : 1;
             $skuPrefix = $categoryName . '-' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
         } else {
             $skuPrefix = strtoupper(trim($validated['sku_prefix']));
         }
+
         // ----------------------------
         // ✅ CREATE PRODUCT
         // ----------------------------
@@ -274,7 +316,6 @@ class ProductController extends Controller
             'book_number' => $validated['book_number'] ?? null,
             'barcode' => $validated['barcode'] ?? null,
         ]);
-        // Log::info('Created product:', $product->toArray());
 
         // ----------------------------
         // ✅ Prices
@@ -294,10 +335,9 @@ class ProductController extends Controller
         // ----------------------------
         // ✅ Product Images
         // ----------------------------
-        if ($request->hasFile('image')) {
+        if ($request->hasFile('image') && strtolower($productType->name) !== 'catalogue') {
             $imageFile = $request->file('image');
             $path = $imageFile->store('products', 'public');
-
             $product->images()->create([
                 'image_url' => $path,
                 'display_order' => 0,
@@ -305,28 +345,22 @@ class ProductController extends Controller
             ]);
         }
 
-
         // ----------------------------
-        // ✅ VARIANT HANDLING
+        // ✅ PRODUCT TYPE HANDLING
         // ----------------------------
-        if ($validated['is_variant_product']) {
-            // 🔹 Step 1: Create all product variants first
+        if (strtolower($productType->name) === 'variable' && $validated['is_variant_product']) {
+            // 🔹 Variable product logic (unchanged)
             $variants = [];
             if (!empty($validated['variants'])) {
-                foreach ($validated['variants'] as $index => $v) {
+                foreach ($validated['variants'] as $v) {
                     $variantValue = VariantValue::find($v['variant_value_id']);
-                    $basePrefix = $product->sku_prefix;
-                    $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
-                    $autoSku = "{$basePrefix}-{$variantSlug}";
-
+                    $autoSku = strtoupper($product->sku_prefix . '-' . Str::slug($variantValue->value ?? 'VARIANT', '-'));
                     $variant = ProductVariant::create([
                         'product_id' => $product->id,
                         'variant_value_id' => $v['variant_value_id'],
                         'sku' => $autoSku,
                         'is_active' => true,
                     ]);
-
-                    // Create inventory entry
                     Inventory::create([
                         'variant_id' => $variant->id,
                         'current_stock' => $v['quantity'] ?? 0,
@@ -334,7 +368,6 @@ class ProductController extends Controller
                         'reorder_level' => 10,
                         'last_restocked' => now(),
                     ]);
-
                     $variants[] = [
                         'model' => $variant,
                         'quantity' => $v['quantity'] ?? 0,
@@ -342,28 +375,23 @@ class ProductController extends Controller
                 }
             }
 
-            // 🔹 Step 2: Create ONE ProductBatch for the product
             $prefix = 'B' . now()->format('md');
             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
             $batchNumber = strtoupper($prefix . '-' . str_pad($countToday, 3, '0', STR_PAD_LEFT));
-
             $productBatch = ProductBatch::create([
                 'product_id' => $product->id,
                 'batch_number' => $batchNumber,
-                'has_variation' => true, // ✅ important flag
+                'has_variation' => true,
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
                 'rack_number' => $validated['rack_number'] ?? null,
                 'lot_number' => $validated['lot_number'] ?? null,
                 'manufacture_date' => null,
                 'expiry_date' => null,
-                // 'supplier_id' => $validated['supplier_id'] ?? null,
                 'received_by' => auth()->id(),
                 'received_date' => now(),
                 'status' => 'active',
                 'remarks' => null,
             ]);
-
-            // 🔹 Step 3: Create BatchVariant rows for each variant
             foreach ($variants as $item) {
                 BatchVariant::create([
                     'product_batch_id' => $productBatch->id,
@@ -374,21 +402,51 @@ class ProductController extends Controller
                     'applicable_tax' => $validated['applicable_tax'] ?? 0,
                 ]);
             }
-
+        } elseif (strtolower($productType->name) === 'catalogue') {
+            // 🔹 catalogue product logic
+            if (!empty($validated['articles'])) {
+                if (!empty($validated['articles'])) {
+                    foreach ($validated['articles'] as $index => $articleData) {
+                        $article = CatalogProductArticle::create([
+                            'product_id' => $product->id,
+                            'article_number' => $articleData['article_number'],
+                            'is_active' => true,
+                        ]);
+                        // ✅ EXACTLY ONE IMAGE PER ARTICLE
+                        if ($request->hasFile("articles.$index.image")) {
+                            $imageFile = $request->file("articles.$index.image");
+                            $path = $imageFile->store('products', 'public');
+                            $article->images()->create([
+                                'image_url' => $path,
+                                'display_order' => 0,
+                                'is_primary' => true,
+                            ]);
+                        }
+                        // ✅ Lots
+                        foreach ($articleData['lots'] ?? [] as $lotData) {
+                            CatalogProductArticleLot::create([
+                                'article_id' => $article->id,
+                                'lot_number' => $lotData['lot_number'],
+                                'quantity' => $lotData['quantity'],
+                                'warehouse_location' => $lotData['warehouse_location'] ?? null,
+                                'rack_number' => $lotData['rack_number'] ?? null,
+                                'supplier_id' => $lotData['supplier_id'] ?? $product->supplier_id,
+                                'is_active' => true,
+                            ]);
+                        }
+                    }
+                }
+            }
         } else {
-            // ----------------------------
-            // 🔹 Non-variant product
-            // ----------------------------
-            $basePrefix = $product->sku_prefix;
-            $autoSku = strtoupper($basePrefix);
-
-            // Default variant entry (for consistency)
+            // 🔹 Non-variant / single product logic
+            $autoSku = strtoupper($product->sku_prefix);
             $variant = ProductVariant::create([
                 'product_id' => $product->id,
                 'variant_value_id' => null,
                 'sku' => $autoSku,
                 'is_active' => true,
             ]);
+
             Inventory::create([
                 'variant_id' => $variant->id,
                 'current_stock' => $validated['quantity'] ?? 0,
@@ -396,23 +454,22 @@ class ProductController extends Controller
                 'reorder_level' => 10,
                 'last_restocked' => now(),
             ]);
-            // Single batch record for simple product
+
             $prefix = 'B' . now()->format('md');
             $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
             $batchNumber = strtoupper($prefix . '-' . str_pad($countToday, 3, '0', STR_PAD_LEFT));
+
             ProductBatch::create([
                 'product_id' => $product->id,
                 'batch_number' => $batchNumber,
-                'has_variation' => false, // ✅ simple product
+                'has_variation' => false,
                 'manufacture_date' => null,
                 'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
-                // 'supplier_id' => $validated['supplier_id'] ?? null,
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
                 'rack_number' => $validated['rack_number'] ?? null,
                 'base_price' => $validated['base_price'] ?? null,
                 'lot_number' => $validated['lot_number'] ?? null,
-
             ]);
         }
 
@@ -421,11 +478,495 @@ class ProductController extends Controller
         return $this->formatResponse($product->id, 'Product Created Successfully');
     }
 
+
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         // Product fields
+    //         'name' => 'required|string|max:255',
+    //         'sku_prefix' => 'nullable|string|max:100|unique:products,sku_prefix',
+    //         'product_type' => 'required|string',
+    //         'category_id' => 'required|exists:categories,id',
+    //         'brand_id' => 'nullable|exists:brands,id',
+    //         'supplier_id' => 'nullable|exists:suppliers,id',
+    //         // 🔹 Unit handling
+    //         'unit' => 'nullable|string|max:100',
+    //         'unit_value' => 'nullable|string|max:100',
+
+    //         // ✅ Optional base unit
+    //         'base_unit_name' => 'nullable|string|max:100',
+    //         'base_unit_value' => 'nullable|numeric|min:0',
+
+    //         'tax_type_id' => 'nullable|exists:tax_types,id',
+    //         'description' => 'nullable|string',
+    //         'applicable_tax' => 'nullable|numeric|min:0',
+    //         'is_variant_product' => 'required|boolean',
+    //         'article_number' => 'nullable|string|max:100',
+    //         'book_number' => 'nullable|string|max:100',
+    //         'barcode' => 'nullable|string|max:100',
+    //         // Non-variant specific
+    //         'quantity' => 'nullable|integer|min:0',
+    //         // Batch fields
+    //         'warehouse_location' => 'nullable|string|max:100',
+    //         'rack_number' => 'nullable|string|max:100',
+    //         'base_price' => 'nullable|numeric|min:0',
+    //         'lot_number' => 'nullable|string|max:100',
+    //         // Pricing
+    //         'prices' => 'nullable|array',
+    //         'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
+    //         'prices.*.price' => 'required_with:prices|numeric|min:0',
+    //         'prices.*.effective_from' => 'nullable|date',
+    //         'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
+
+    //         // Variants
+    //         // Variants
+    //         'variants' => 'required_if:is_variant_product,true|array',
+    //         'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
+    //         'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
+    //         'variants.*.quantity' => 'nullable|integer|min:0',
+
+    //         // 'images' => 'nullable|array',
+    //         'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+    //     ]);
+    //     // Log::info('Validated Array:', $validated);
+
+    //     DB::beginTransaction();
+    //     // ✅ Product type
+    //     $productTypeName = ucfirst(string: trim($validated['product_type']));
+    //     $productType = ProductType::firstOrCreate(
+    //         ['name' => $productTypeName],
+    //         ['description' => null]
+    //     );
+
+    //     // // ✅ Tax type
+    //     // $taxTypeName = ucfirst(trim($validated['tax_type'] ?? ''));
+    //     // $taxType = TaxType::firstOrCreate(
+    //     //     ['name' => $taxTypeName],
+    //     //     ['rate' => 0]
+    //     // );
+
+    //     // ✅ Normalize and find/create the main unit (always lowercase)
+    //     $unit = null;
+    //     if (!empty($validated['unit'])) {
+    //         $unitName = strtolower(trim($validated['unit']));
+    //         $unit = Unit::firstOrCreate(
+    //             ['name' => $unitName],
+    //             ['abbreviation' => substr($unitName, 0, 5)]
+    //         );
+    //     }
+
+    //     // ---------------------------------------------
+    //     // 🔹 Generate category-based SKU prefix
+    //     // ---------------------------------------------
+    //     if (empty($validated['sku_prefix'])) {
+    //         $category = Category::find($validated['category_id']);
+    //         $categoryName = strtoupper($category->name); // e.g., 'ELEC' from 'Electronics'
+    //         // Find the last product in this category
+    //         $lastProduct = Product::where('category_id', $category->id)
+    //             ->whereNotNull('sku_prefix')
+    //             ->orderBy('id', 'desc')
+    //             ->first();
+    //         // Extract the numeric part if exists, otherwise start from 1
+    //         if ($lastProduct && preg_match('/-(\d+)$/', $lastProduct->sku_prefix, $matches)) {
+    //             $nextNumber = (int) $matches[1] + 1;
+    //         } else {
+    //             $nextNumber = 1;
+    //         }
+    //         $skuPrefix = $categoryName . '-' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+    //     } else {
+    //         $skuPrefix = strtoupper(trim($validated['sku_prefix']));
+    //     }
+    //     // ----------------------------
+    //     // ✅ CREATE PRODUCT
+    //     // ----------------------------
+    //     $product = Product::create([
+    //         'name' => $validated['name'],
+    //         'sku_prefix' => $skuPrefix,
+    //         'product_type_id' => $productType->id,
+    //         'category_id' => $validated['category_id'],
+    //         'brand_id' => $validated['brand_id'] ?? null,
+    //         'supplier_id' => $validated['supplier_id'] ?? null,
+    //         'unit_id' => $unit->id ?? null,
+    //         'unit_value' => $validated['unit_value'] ?? null,
+    //         'base_unit_name' => strtolower($validated['base_unit_name'] ?? null),
+    //         'base_unit_value' => $validated['base_unit_value'] ?? null,
+    //         'tax_type_id' => $validated['tax_type_id'] ?? null,
+    //         'description' => $validated['description'] ?? null,
+    //         'applicable_tax' => $validated['applicable_tax'] ?? 0,
+    //         'is_variant_product' => $validated['is_variant_product'],
+    //         'article_number' => $validated['article_number'] ?? null,
+    //         'book_number' => $validated['book_number'] ?? null,
+    //         'barcode' => $validated['barcode'] ?? null,
+    //     ]);
+    //     // Log::info('Created product:', $product->toArray());
+
+    //     // ----------------------------
+    //     // ✅ Prices
+    //     // ----------------------------
+    //     if (!empty($validated['prices'])) {
+    //         foreach ($validated['prices'] as $p) {
+    //             ProductPrice::create([
+    //                 'customer_type_id' => $p['customer_type_id'],
+    //                 'product_id' => $product->id,
+    //                 'price' => $p['price'],
+    //                 'effective_from' => $p['effective_from'] ?? null,
+    //                 'effective_to' => $p['effective_to'] ?? null,
+    //             ]);
+    //         }
+    //     }
+
+    //     // ----------------------------
+    //     // ✅ Product Images
+    //     // ----------------------------
+    //     if ($request->hasFile('image')) {
+    //         $imageFile = $request->file('image');
+    //         $path = $imageFile->store('products', 'public');
+
+    //         $product->images()->create([
+    //             'image_url' => $path,
+    //             'display_order' => 0,
+    //             'is_primary' => true,
+    //         ]);
+    //     }
+
+
+    //     // ----------------------------
+    //     // ✅ VARIANT HANDLING
+    //     // ----------------------------
+    //     if ($validated['is_variant_product']) {
+    //         // 🔹 Step 1: Create all product variants first
+    //         $variants = [];
+    //         if (!empty($validated['variants'])) {
+    //             foreach ($validated['variants'] as $index => $v) {
+    //                 $variantValue = VariantValue::find($v['variant_value_id']);
+    //                 $basePrefix = $product->sku_prefix;
+    //                 $variantSlug = strtoupper(Str::slug($variantValue->value ?? 'VARIANT', '-'));
+    //                 $autoSku = "{$basePrefix}-{$variantSlug}";
+
+    //                 $variant = ProductVariant::create([
+    //                     'product_id' => $product->id,
+    //                     'variant_value_id' => $v['variant_value_id'],
+    //                     'sku' => $autoSku,
+    //                     'is_active' => true,
+    //                 ]);
+
+    //                 // Create inventory entry
+    //                 Inventory::create([
+    //                     'variant_id' => $variant->id,
+    //                     'current_stock' => $v['quantity'] ?? 0,
+    //                     'low_stock_threshold' => 5,
+    //                     'reorder_level' => 10,
+    //                     'last_restocked' => now(),
+    //                 ]);
+
+    //                 $variants[] = [
+    //                     'model' => $variant,
+    //                     'quantity' => $v['quantity'] ?? 0,
+    //                 ];
+    //             }
+    //         }
+
+    //         // 🔹Step 2: Create ONE ProductBatch for the product
+    //         $prefix = 'B' . now()->format('md');
+    //         $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+    //         $batchNumber = strtoupper($prefix . '-' . str_pad($countToday, 3, '0', STR_PAD_LEFT));
+
+    //         $productBatch = ProductBatch::create([
+    //             'product_id' => $product->id,
+    //             'batch_number' => $batchNumber,
+    //             'has_variation' => true, // ✅ important flag
+    //             'warehouse_location' => $validated['warehouse_location'] ?? null,
+    //             'rack_number' => $validated['rack_number'] ?? null,
+    //             'lot_number' => $validated['lot_number'] ?? null,
+    //             'manufacture_date' => null,
+    //             'expiry_date' => null,
+    //             // 'supplier_id' => $validated['supplier_id'] ?? null,
+    //             'received_by' => auth()->id(),
+    //             'received_date' => now(),
+    //             'status' => 'active',
+    //             'remarks' => null,
+    //         ]);
+
+    //         // 🔹 Step 3: Create BatchVariant rows for each variant
+    //         foreach ($variants as $item) {
+    //             BatchVariant::create([
+    //                 'product_batch_id' => $productBatch->id,
+    //                 'variant_id' => $item['model']->id,
+    //                 'quantity' => $item['quantity'],
+    //                 'base_price' => $validated['base_price'] ?? null,
+    //                 'selling_price' => null,
+    //                 'applicable_tax' => $validated['applicable_tax'] ?? 0,
+    //             ]);
+    //         }
+
+    //     } else {
+    //         // ----------------------------
+    //         // 🔹 Non-variant product
+    //         // ----------------------------
+    //         $basePrefix = $product->sku_prefix;
+    //         $autoSku = strtoupper($basePrefix);
+
+    //         // Default variant entry (for consistency)
+    //         $variant = ProductVariant::create([
+    //             'product_id' => $product->id,
+    //             'variant_value_id' => null,
+    //             'sku' => $autoSku,
+    //             'is_active' => true,
+    //         ]);
+    //         Inventory::create([
+    //             'variant_id' => $variant->id,
+    //             'current_stock' => $validated['quantity'] ?? 0,
+    //             'low_stock_threshold' => 5,
+    //             'reorder_level' => 10,
+    //             'last_restocked' => now(),
+    //         ]);
+    //         // Single batch record for simple product
+    //         $prefix = 'B' . now()->format('md');
+    //         $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
+    //         $batchNumber = strtoupper($prefix . '-' . str_pad($countToday, 3, '0', STR_PAD_LEFT));
+    //         ProductBatch::create([
+    //             'product_id' => $product->id,
+    //             'batch_number' => $batchNumber,
+    //             'has_variation' => false, // ✅ simple product
+    //             'manufacture_date' => null,
+    //             'expiry_date' => null,
+    //             'quantity' => $validated['quantity'] ?? 0,
+    //             // 'supplier_id' => $validated['supplier_id'] ?? null,
+    //             'warehouse_location' => $validated['warehouse_location'] ?? null,
+    //             'rack_number' => $validated['rack_number'] ?? null,
+    //             'base_price' => $validated['base_price'] ?? null,
+    //             'lot_number' => $validated['lot_number'] ?? null,
+
+    //         ]);
+    //     }
+
+    //     DB::commit();
+
+    //     return $this->formatResponse($product->id, 'Product Created Successfully');
+    // }
+
     /**
      * Display the specified resource.
      */
     //
 
+    // public function show($id, $message = null): JsonResponse
+    // {
+    //     $product = Product::with([
+    //         'brand:id,name',
+    //         'category:id,name',
+    //         'unit:id,name',
+    //         'type:id,name',
+    //         'taxType:id,name,rate',
+    //         'prices.customerType:id,name,discount_rate',
+    //         'images:id,imageable_id,imageable_type,image_url,is_primary,display_order',
+    //         // ✅ Catalogue
+    //         'articles' => function ($q) {
+    //             $q->select('id', 'product_id', 'article_number', 'is_active')
+    //                 ->where('is_active', true)
+    //                 ->with([
+    //                         'primaryImage:id,imageable_id,imageable_type,image_url,is_primary',
+    //                         'lots' => function ($lq) {
+    //                             $lq->where('is_active', true);
+    //                         },
+    //                     ]);
+    //         },
+    //         'variants' => function ($query) {
+    //             $query->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
+    //                 ->with([
+    //                         'value:id,attribute_id,value',
+    //                         'value.attribute:id,name',
+    //                         'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
+    //                     ]);
+    //         },
+    //         'batches' => function ($query) {
+    //             $query->select(
+    //                 'id',
+    //                 'product_id',
+    //                 'batch_number',
+    //                 'has_variation',
+    //                 'warehouse_location',
+    //                 'rack_number',
+    //                 'lot_number',
+    //                 'manufacture_date',
+    //                 'expiry_date',
+    //                 'created_at',
+    //                 'quantity',
+    //                 'base_price',
+    //                 'purchase_price'
+    //             )->with([
+    //                         'batchVariants' => function ($q) {
+    //                             $q->select(
+    //                                 'id',
+    //                                 'product_batch_id',
+    //                                 'variant_id',
+    //                                 'quantity',
+    //                                 'base_price'
+    //                             );
+    //                         },
+    //                     ]);
+    //         },
+    //     ])
+    //         ->select([
+    //                 'id',
+    //                 'name',
+    //                 'sku_prefix',
+    //                 'product_type_id',
+    //                 'category_id',
+    //                 'brand_id',
+    //                 'unit_id',
+    //                 'supplier_id',
+    //                 'base_unit_name',
+    //                 'base_unit_value',
+    //                 'description',
+    //                 'tax_type_id',
+    //                 'applicable_tax',
+    //                 'article_number',
+    //                 'book_number',
+    //                 'is_variant_product',
+    //                 'barcode',
+    //             ])
+    //         ->findOrFail($id);
+
+    //     // --------------------------------------
+    //     // ✅ Product Base Info
+    //     // --------------------------------------
+    //     $data = [
+    //         'product_id' => $product->id,
+    //         'name' => $product->name,
+    //         'sku' => $product->sku_prefix ?? 'N/A',
+    //         'description' => $product->description,
+    //         'barcode' => $product->barcode,
+    //         'is_variant_product' => $product->is_variant_product,
+    //         'applicable_tax' => (float) $product->applicable_tax,
+    //         'brand' => optional($product->brand)->name,
+    //         'supplier' => optional($product->supplier)->name,
+    //         'category' => optional($product->category)->name,
+    //         'unit' => optional($product->unit)->name,
+    //         'base_unit_name' => $product->base_unit_name ?? null,
+    //         'base_unit_value' => $product->base_unit_value ?? null,
+    //         'type' => optional($product->type)->name,
+    //         'tax_type' => optional($product->taxType)->name,
+    //         'tax_rate' => optional($product->taxType)->rate,
+    //     ];
+
+    //     // 🔹 Prices
+    //     $data['prices'] = $product->prices->map(fn($price) => [
+    //         'customer_type_id' => optional($price->customerType)->id,
+    //         'customer_type' => optional($price->customerType)->name,
+    //         'discount_rate' => optional($price->customerType)->discount_rate,
+    //         'price' => $price->price,
+    //     ]);
+
+    //     // 🔹 Images
+    //     $data['images'] = $product->images->map(fn($img) => [
+    //         'image_url' => asset('storage/' . $img->image_url),
+    //         'is_primary' => $img->is_primary,
+    //         'display_order' => $img->display_order,
+    //     ]);
+    //     $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+    //     $data['primary_image'] = $primary ? asset('storage/' . $primary->image_url) : null;
+
+    //     // =======================================
+    //     // ✅ Variants (same pattern as before)
+    //     // =======================================
+    //     $productType = strtolower(optional($product->type)->name);
+    //     if ($product->is_variant_product && $productType === 'variable') {
+    //         $data['variants'] = $product->variants->map(function ($variant) {
+    //             return [
+    //                 'variant_id' => $variant->id,
+    //                 'sku' => $variant->sku,
+    //                 'is_active' => $variant->is_active,
+    //                 'attribute' => optional(optional($variant->value)->attribute)->name,
+    //                 'attribute_id' => optional(optional($variant->value)->attribute)->id,
+    //                 'value' => optional($variant->value)->value,
+    //                 'variant_value_id' => optional($variant->value)->id,
+    //                 'quantity' => $variant->inventory->current_stock ?? 0,
+    //             ];
+    //         });
+    //     }else{
+    //     }
+    //     // =======================================
+    //     // ✅ Batches (product-level, old shape)
+    //     // =======================================
+    //     $batches = collect();
+
+    //     foreach ($product->batches as $batch) {
+    //         if ($batch->has_variation) {
+    //             // 🔹 Combine all batch variant quantities for this batch
+    //             $totalQty = $batch->batchVariants->sum('quantity');
+    //             $avgPrice = $batch->batchVariants->avg('base_price');
+
+    //             $batches->push([
+    //                 'batch_id' => $batch->id,
+    //                 'variant_id' => null, // Not needed now
+    //                 'batch_number' => $batch->batch_number,
+    //                 'quantity' => $totalQty ?? 0,
+    //                 'manufacture_date' => $batch->manufacture_date,
+    //                 'expiry_date' => $batch->expiry_date,
+    //                 'warehouse_location' => $batch->warehouse_location,
+    //                 'rack_number' => $batch->rack_number,
+    //                 'base_price' => $avgPrice ?? $batch->base_price,
+    //                 'purchase_price' => $avgPrice ?? $batch->purchase_price,
+    //                 'lot_number' => $batch->lot_number,
+    //                 'created_at' => $batch->created_at,
+    //             ]);
+    //         } else {
+    //             // 🔹 Non-variant batch as is
+    //             $batches->push([
+    //                 'batch_id' => $batch->id,
+    //                 'variant_id' => null,
+    //                 'batch_number' => $batch->batch_number,
+    //                 'quantity' => $batch->quantity ?? 0,
+    //                 'manufacture_date' => $batch->manufacture_date,
+    //                 'expiry_date' => $batch->expiry_date,
+    //                 'warehouse_location' => $batch->warehouse_location,
+    //                 'rack_number' => $batch->rack_number,
+    //                 'base_price' => $batch->base_price,
+    //                 'purchase_price' => $batch->purchase_price,
+    //                 'lot_number' => $batch->lot_number,
+    //                 'created_at' => $batch->created_at,
+    //             ]);
+    //         }
+    //     }
+
+    //     $data['batches'] = $batches->values();
+    //     // =======================================
+    //     // ✅ Inventory Summary (same shape)
+    //     // =======================================
+    //     if ($product->is_variant_product) {
+    //         $inventories = $product->variants->pluck('inventory')->filter();
+    //         $data['inventory'] = [
+    //             'total_current_stock' => $inventories->sum('current_stock'),
+    //             'total_low_stock_threshold' => $inventories->max('low_stock_threshold'),
+    //             'total_reorder_level' => $inventories->max('reorder_level'),
+    //             'total_batches' => $batches->count(),
+    //             'last_restocked' => $inventories
+    //                 ->pluck('last_restocked')
+    //                 ->filter()
+    //                 ->sortDesc()
+    //                 ->first(),
+    //         ];
+    //     } else {
+    //         $variant = $product->variants->first();
+    //         $inventory = $variant?->inventory;
+    //         $data['inventory'] = [
+    //             'total_current_stock' => $inventory?->current_stock ?? 0,
+    //             'total_low_stock_threshold' => $inventory?->low_stock_threshold ?? 0,
+    //             'total_reorder_level' => $inventory?->reorder_level ?? 0,
+    //             'total_batches' => $batches->count(),
+    //             'last_restocked' => $inventory?->last_restocked,
+    //         ];
+    //     }
+
+    //     // ✅ Unified Response
+    //     return response()->json([
+    //         'success' => true,
+    //         'message' => $message ?? 'Product details fetched successfully',
+    //         'data' => $data,
+    //         'errors' => null,
+    //     ]);
+    // }
     public function show($id, $message = null): JsonResponse
     {
         $product = Product::with([
@@ -435,17 +976,29 @@ class ProductController extends Controller
             'type:id,name',
             'taxType:id,name,rate',
             'prices.customerType:id,name,discount_rate',
-            'images:id,imageable_id,imageable_type,image_url,is_primary,display_order',
-            'variants' => function ($query) {
-                $query->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
+            // 🔹 Product-level images (single / variable)
+            'images:id,imageable_id,imageable_type,image_url,display_order,created_at',
+            // 🔹 Catalogue articles
+            'articles' => function ($q) {
+                $q->select('id', 'product_id', 'article_number', 'is_active')
+                    ->where('is_active', true)
+                    ->with([
+                        'images:id,imageable_id,imageable_type,image_url,created_at',
+                        'lots' => fn($lq) => $lq->where('is_active', true),
+                    ]);
+            },
+            // 🔹 Variants
+            'variants' => function ($q) {
+                $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
                     ->with([
                         'value:id,attribute_id,value',
                         'value.attribute:id,name',
                         'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
                     ]);
             },
-            'batches' => function ($query) {
-                $query->select(
+            // 🔹 Legacy batches (unchanged)
+            'batches' => function ($q) {
+                $q->select(
                     'id',
                     'product_id',
                     'batch_number',
@@ -460,15 +1013,7 @@ class ProductController extends Controller
                     'base_price',
                     'purchase_price'
                 )->with([
-                            'batchVariants' => function ($q) {
-                                $q->select(
-                                    'id',
-                                    'product_batch_id',
-                                    'variant_id',
-                                    'quantity',
-                                    'base_price'
-                                );
-                            },
+                            'batchVariants:id,product_batch_id,variant_id,quantity,base_price',
                         ]);
             },
         ])
@@ -492,10 +1037,10 @@ class ProductController extends Controller
                 'barcode',
             ])
             ->findOrFail($id);
-
-        // --------------------------------------
-        // ✅ Product Base Info
-        // --------------------------------------
+        $productType = strtolower(optional($product->type)->name);
+        // =====================================================
+        // ✅ Base Product Info
+        // =====================================================
         $data = [
             'product_id' => $product->id,
             'name' => $product->name,
@@ -508,120 +1053,127 @@ class ProductController extends Controller
             'supplier' => optional($product->supplier)->name,
             'category' => optional($product->category)->name,
             'unit' => optional($product->unit)->name,
-            'base_unit_name' => $product->base_unit_name ?? null,
-            'base_unit_value' => $product->base_unit_value ?? null,
+            'base_unit_name' => $product->base_unit_name,
+            'base_unit_value' => $product->base_unit_value,
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
         ];
-
-        // 🔹 Prices
+        // =====================================================
+        // 🔹 Prices (unchanged)
+        // =====================================================
         $data['prices'] = $product->prices->map(fn($price) => [
             'customer_type_id' => optional($price->customerType)->id,
             'customer_type' => optional($price->customerType)->name,
             'discount_rate' => optional($price->customerType)->discount_rate,
             'price' => $price->price,
         ]);
+        // =====================================================
+        // 🔹 Images (FIXED & TYPE-AWARE)
+        // =====================================================
+        if ($productType === 'catalogue') {
+            // Collect one image per article
+            $articleImages = $product->articles
+                ->map(fn($article) => $article->images->first())
+                ->filter()
+                ->sortBy('created_at')
+                ->values();
+            $data['images'] = $articleImages->map(fn($img) => [
+                'image_url' => asset('storage/' . $img->image_url),
+                'display_order' => 0,
+            ]);
+            // Latest article image = primary image
+            $latestImage = $articleImages->last();
+            $data['primary_image'] = $latestImage
+                ? asset('storage/' . $latestImage->image_url)
+                : null;
+        } else {
+            // Single / Variable products (existing behavior)
+            $data['images'] = $product->images->map(fn($img) => [
+                'image_url' => asset('storage/' . $img->image_url),
+                'display_order' => $img->display_order,
+            ]);
 
-        // 🔹 Images
-        $data['images'] = $product->images->map(fn($img) => [
-            'image_url' => asset('storage/' . $img->image_url),
-            'is_primary' => $img->is_primary,
-            'display_order' => $img->display_order,
-        ]);
-        $primary = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
-        $data['primary_image'] = $primary ? asset('storage/' . $primary->image_url) : null;
+            $primary = $product->images
+                ->sortBy('created_at')
+                ->last();
 
-        // =======================================
-        // ✅ Variants (same pattern as before)
-        // =======================================
-        $data['variants'] = $product->variants->map(function ($variant) {
-            return [
-                'variant_id' => $variant->id,
-                'sku' => $variant->sku,
-                'is_active' => $variant->is_active,
-                'attribute' => optional(optional($variant->value)->attribute)->name,
-                'attribute_id' => optional(optional($variant->value)->attribute)->id,
-                'value' => optional($variant->value)->value,
-                'variant_value_id' => optional($variant->value)->id,
-                'quantity' => $variant->inventory->current_stock ?? 0,
-            ];
-        });
-
-        // =======================================
-        // ✅ Batches (product-level, old shape)
-        // =======================================
-        $batches = collect();
-
-        foreach ($product->batches as $batch) {
-            if ($batch->has_variation) {
-                // 🔹 Combine all batch variant quantities for this batch
-                $totalQty = $batch->batchVariants->sum('quantity');
-                $avgPrice = $batch->batchVariants->avg('base_price');
-
-                $batches->push([
-                    'batch_id' => $batch->id,
-                    'variant_id' => null, // Not needed now
-                    'batch_number' => $batch->batch_number,
-                    'quantity' => $totalQty ?? 0,
-                    'manufacture_date' => $batch->manufacture_date,
-                    'expiry_date' => $batch->expiry_date,
-                    'warehouse_location' => $batch->warehouse_location,
-                    'rack_number' => $batch->rack_number,
-                    'base_price' => $avgPrice ?? $batch->base_price,
-                    'purchase_price' => $avgPrice ?? $batch->purchase_price,
-                    'lot_number' => $batch->lot_number,
-                    'created_at' => $batch->created_at,
-                ]);
-            } else {
-                // 🔹 Non-variant batch as is
-                $batches->push([
-                    'batch_id' => $batch->id,
-                    'variant_id' => null,
-                    'batch_number' => $batch->batch_number,
-                    'quantity' => $batch->quantity ?? 0,
-                    'manufacture_date' => $batch->manufacture_date,
-                    'expiry_date' => $batch->expiry_date,
-                    'warehouse_location' => $batch->warehouse_location,
-                    'rack_number' => $batch->rack_number,
-                    'base_price' => $batch->base_price,
-                    'purchase_price' => $batch->purchase_price,
-                    'lot_number' => $batch->lot_number,
-                    'created_at' => $batch->created_at,
-                ]);
-            }
+            $data['primary_image'] = $primary
+                ? asset('storage/' . $primary->image_url)
+                : null;
         }
 
-        $data['batches'] = $batches->values();
-        // =======================================
-        // ✅ Inventory Summary (same shape)
-        // =======================================
-        if ($product->is_variant_product) {
+        // =====================================================
+        // ✅ Variants / Catalogue switch
+        // =====================================================
+        if ($product->is_variant_product && $productType === 'variable') {
+            $data['is_catalogue_product'] = false;
+            $data['variants'] = $product->variants->map(function ($variant) {
+                return [
+                    'variant_id' => $variant->id,
+                    'sku' => $variant->sku,
+                    'is_active' => $variant->is_active,
+                    'attribute' => optional(optional($variant->value)->attribute)->name,
+                    'attribute_id' => optional(optional($variant->value)->attribute)->id,
+                    'value' => optional($variant->value)->value,
+                    'variant_value_id' => optional($variant->value)->id,
+                    'quantity' => $variant->inventory->current_stock ?? 0,
+                ];
+            });
+        } elseif ($productType === 'catalogue') {
+            $data['is_catalogue_product'] = true;
+            $data['articles'] = $product->articles->map(function ($article) {
+                return [
+                    'article_id' => $article->id,
+                    'article_number' => $article->article_number,
+                    'is_active' => $article->is_active,
+                    'current_stock' => $article->lots->sum('quantity'),
+                    'image' => optional(
+                        $article->images->first(),
+                        fn($img) =>
+                        asset('storage/' . $img->image_url)
+                    ),
+                ];
+            });
+        }
+
+        // =====================================================
+        // ✅ Inventory Summary (Type Aware)
+        // =====================================================
+        if ($productType === 'catalogue') {
+
+            $lots = $product->articles->flatMap(fn($a) => $a->lots);
+
+            $data['inventory'] = [
+                'total_current_stock' => $lots->sum('quantity'),
+                'total_batches' => $lots->count(),
+            ];
+
+        } elseif ($product->is_variant_product) {
+
             $inventories = $product->variants->pluck('inventory')->filter();
+
             $data['inventory'] = [
                 'total_current_stock' => $inventories->sum('current_stock'),
                 'total_low_stock_threshold' => $inventories->max('low_stock_threshold'),
                 'total_reorder_level' => $inventories->max('reorder_level'),
-                'total_batches' => $batches->count(),
-                'last_restocked' => $inventories
-                    ->pluck('last_restocked')
-                    ->filter()
-                    ->sortDesc()
-                    ->first(),
+                'total_batches' => $product->batches->count(),
+                'last_restocked' => $inventories->pluck('last_restocked')->filter()->sortDesc()->first(),
             ];
+
         } else {
-            $variant = $product->variants->first();
-            $inventory = $variant?->inventory;
+
+            $inventory = $product->variants->first()?->inventory;
+
             $data['inventory'] = [
                 'total_current_stock' => $inventory?->current_stock ?? 0,
                 'total_low_stock_threshold' => $inventory?->low_stock_threshold ?? 0,
                 'total_reorder_level' => $inventory?->reorder_level ?? 0,
-                'total_batches' => $batches->count(),
+                'total_batches' => $product->batches->count(),
                 'last_restocked' => $inventory?->last_restocked,
             ];
         }
 
-        // ✅ Unified Response
         return response()->json([
             'success' => true,
             'message' => $message ?? 'Product details fetched successfully',
@@ -629,6 +1181,7 @@ class ProductController extends Controller
             'errors' => null,
         ]);
     }
+
 
     /**
      * Show the form for editing the specified resource.
@@ -803,7 +1356,6 @@ class ProductController extends Controller
         }
 
         DB::commit();
-
         return $this->formatResponse($product->id, 'Product Updated Successfully');
     }
 
