@@ -128,7 +128,6 @@ class PosController extends Controller
                 return;
 
             $productType = strtolower(optional($product->type)->name);
-
             $baseData = [
                 'product_id' => $product->id,
                 'name' => $product->name,
@@ -146,7 +145,6 @@ class PosController extends Controller
                 'has_baseUnit' => !empty($product->base_unit_value),
                 'is_catalogue_product' => false,
             ];
-
             // =============================
             // Catalogue products          
             // =============================
