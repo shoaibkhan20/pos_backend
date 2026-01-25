@@ -9069,6 +9069,8 @@ namespace App\Models {
     /**
      * App\Models\PurchaseItem
      *
+     * @property mixed $itemable_id
+     * @property string $itemable_type
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property mixed $status
@@ -9078,13 +9080,13 @@ namespace App\Models {
      * @property mixed $received_quantity
      * @property mixed $quantity
      * @property mixed $batch_id
-     * @property mixed $variant_id
-     * @property mixed $product_id
      * @property mixed $purchase_id
      * @property int $id
+     * @property-read mixed $product_variation
+     * @property-read mixed $product
+     * @property-read mixed $catalogue_lot
      * @property-read \App\Models\Purchase $purchase
-     * @property-read \App\Models\Product $product
-     * @property-read \App\Models\ProductVariant $productVariation
+     * @property-read \App\Models\PurchaseItem $itemable
      * @property-read \App\Models\ProductBatch $batch
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PurchaseItemReceiving> $receivings
      * @property-read int|null $receivings_count
@@ -9092,8 +9094,6 @@ namespace App\Models {
      * @property-read int|null $returns_count
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem wherePurchaseId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereProductId($value)
-     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereVariantId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereBatchId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereQuantity($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereReceivedQuantity($value)
@@ -9103,6 +9103,8 @@ namespace App\Models {
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereStatus($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereCreatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereUpdatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereItemableType($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem whereItemableId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<PurchaseItem>|PurchaseItem query()

@@ -3,13 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\CatalogProductArticleLot;
 class PurchaseItem extends Model
 {
     protected $fillable = [
         'purchase_id',
-        'product_id',
-        'variant_id',
+        'itemable_id',
+        'itemable_type',
         'batch_id',
         'quantity',
         'received_quantity',
@@ -18,28 +20,19 @@ class PurchaseItem extends Model
         'tax_percent',
         'status',
     ];
-    /* -------------------------
-     | Relationships
-     |-------------------------- */
-    // Belongs to Purchase
 
+    /* ==========================
+     | Core Relationships
+     ========================== */
     public function purchase()
     {
         return $this->belongsTo(Purchase::class);
     }
-
-    // Belongs to Product
-    public function product()
+    public function itemable()
     {
-        return $this->belongsTo(Product::class);
+        return $this->morphTo();
     }
 
-    public function productVariation()
-    {
-        return $this->belongsTo(ProductVariant::class, 'variant_id');
-    }
-
-    // Belongs to Batch (optional at creation)
     public function batch()
     {
         return $this->belongsTo(ProductBatch::class);
@@ -55,18 +48,60 @@ class PurchaseItem extends Model
         return $this->hasMany(PurchaseItemReturn::class);
     }
 
+    /* ==========================
+     | Accessors (SAFE)
+     ========================== */
+    public function getProductVariationAttribute()
+    {
+        return $this->isVariant() ? $this->itemable : null;
+    }
+
+    public function getProductAttribute()
+    {
+        return $this->isProduct() ? $this->itemable : null;
+    }
+
+    public function getCatalogueLotAttribute()
+    {
+        return $this->isCatalogueLot() ? $this->itemable : null;
+    }
+
+    /* ==========================
+     | Type Guards
+     ========================== */
+
+    public function isVariant(): bool
+    {
+        return $this->itemable_type === ProductVariant::class;
+    }
+
+    public function isProduct(): bool
+    {
+        return $this->itemable_type === Product::class;
+    }
+
+    public function isCatalogueLot(): bool
+    {
+        return $this->itemable_type === CatalogProductArticleLot::class;
+    }
+
+    /* ==========================
+     | Quantities
+     ========================== */
+
     public function totalReturnsQuantity()
     {
         return $this->returns()->sum('quantity');
     }
-    
+
     public function totalReceivedQuantity()
     {
         return $this->receivings()->sum('received_quantity');
     }
-    
+
     public function remainingQuantity()
     {
-        return $this->quantity - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());
+        return $this->quantity
+            - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());
     }
 }

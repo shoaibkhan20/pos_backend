@@ -26,58 +26,78 @@ class ReturnPurchaseController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.reason' => ['required'],
-            'items.*.remarks' => ['nullable', 'string'],
+            'items.*.reason' => ['required|string'],
+            'items.*.remarks' => ['nullable|string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
         $supplier = Supplier::with('account')->findOrFail($purchase->supplier_id);
+
         DB::transaction(function () use ($validated, $supplier, $purchase) {
             $returnedAmount = 0;
+
             foreach ($validated['items'] as $item) {
                 /** @var PurchaseItem $purchaseItem */
                 $purchaseItem = PurchaseItem::lockForUpdate()
-                    ->with(['product', 'productVariation'])
+                    ->with(['itemable'])
                     ->findOrFail($item['purchase_item_id']);
-                // Calculate available quantity safely
-                $availableQty = $purchaseItem->totalReceivedQuantity()
-                    - $purchaseItem->totalReturnsQuantity();
 
+                // Calculate available quantity safely
+                $availableQty = $purchaseItem->totalReceivedQuantity() - $purchaseItem->totalReturnsQuantity();
                 if ($item['quantity'] > $availableQty) {
                     throw ValidationException::withMessages([
                         'quantity' => "Return quantity exceeds available quantity for purchase item ID {$purchaseItem->id}",
                     ]);
                 }
-                
                 // 1️⃣ Record return event
-                PurchaseItemReturn::create([
+                $itemReturn = PurchaseItemReturn::create([
                     'purchase_item_id' => $purchaseItem->id,
                     'quantity' => $item['quantity'],
                     'reason' => $item['reason'],
                     'remarks' => $item['remarks'] ?? null,
                 ]);
-                // ✅ Correct financial calculation (partial returns supported)
+
+                // 2️⃣ Apply inventory impact based on item type
+                if ($purchaseItem->isVariant()) {
+                    // Variant product
+                    StockMovement::create([
+                        'variant_id' => $purchaseItem->itemable_id,
+                        'quantity' => $item['quantity'],
+                        'movement_type' => 'out',
+                        'reference_id' => $itemReturn,
+                        'reference_type' => PurchaseItemReturn::class,
+                    ]);
+                } else if ($purchaseItem->isProduct()) {
+                    $productId = $purchaseItem->itemable_id;
+                    $variantId = $purchaseItem->itemable->defaultVariant->id;
+                    StockMovement::create([
+                        'variant_id' => $variantId, 
+                        'quantity' => $item['quantity'],
+                        'movement_type' => 'out',
+                        'reference_id' => $itemReturn,
+                        'reference_type' => PurchaseItemReturn::class,
+                    ]);
+                } elseif ($purchaseItem->isCatalogueLot()) {
+                    // Catalogue lot → decrement lot quantity
+                    $lot = $purchaseItem->catalogueLot;
+                    if ($lot) {
+                        $lot->decrement('quantity', $item['quantity']);
+                    }
+                }
+
+                // 3️⃣ Financial impact (partial returns supported)
                 $lineReturnAmount = $purchaseItem->purchase_price * $item['quantity'];
                 $returnedAmount += $lineReturnAmount;
-                // 2️⃣ Apply inventory impact (variant-driven)
-                StockMovement::create([
-                    'variant_id' => $purchaseItem->productVariation->id,
-                    'quantity' => $item['quantity'],
-                    'movement_type' => 'out',
-                    'reference_id' => $purchaseItem->id,
-                    'reference_type' => PurchaseItem::class,
-                ]);
-                // 3️⃣ Reduce purchase due amount (guarded)
+
+                // 4️⃣ Reduce purchase due amount safely
                 if ($purchase->due_amount > 0) {
                     $purchase->update([
-                        'due_amount' => max(
-                            0,
-                            $purchase->due_amount - $lineReturnAmount
-                        ),
+                        'due_amount' => max(0, $purchase->due_amount - $lineReturnAmount),
                     ]);
                 }
             }
-            // 4️⃣ Supplier ledger credit (single, aggregated, audit-safe entry)
+
+            // 5️⃣ Supplier ledger credit for returned amount
             if ($returnedAmount > 0) {
                 $this->ledgerService->credit(
                     $supplier->account,
@@ -88,6 +108,7 @@ class ReturnPurchaseController extends Controller
                 );
             }
         });
+
         return response()->json([
             'message' => 'Purchase item returns processed successfully',
         ], 200);
