@@ -14,9 +14,8 @@ class CustomerLedgerController extends Controller
         $customer = Customer::with([
             'ledger',
             'sales.payments',
-            'sales.items.variant.product',
+            'sales.items.itemable',
             'sales.items.returns',
-            'sales.items.borrowItem', // ✅ eager load borrowItem
         ])->find($customerId);
 
         if (!$customer) {
@@ -33,53 +32,74 @@ class CustomerLedgerController extends Controller
 
         $ledger = $customer->sales?->map(function ($sale) use (&$totalReceived, &$totalInvoicesAmount) {
 
-            // -----------------------------
-            // Core Financial Calculations
-            // -----------------------------
+            /* ===============================
+             | Financials
+             =============================== */
             $paymentsTotal = (float) ($sale->payments?->sum('amount') ?? 0);
-            $returnsTotal = (float) ($sale->returns?->sum('total_amount') ?? 0);
-            $invoiceTotal = (float) ($sale->grand_total);
+            $invoiceTotal = (float) $sale->grand_total;
             $balance = $invoiceTotal - $paymentsTotal;
 
             $totalInvoicesAmount += $invoiceTotal;
             $totalReceived += $paymentsTotal;
 
-            // -----------------------------
-            // Items (normal + borrowed)
-            // -----------------------------
+            /* ===============================
+             | Items (Polymorphic – Correct Usage)
+             =============================== */
             $items = $sale->items?->map(function ($item) {
+
                 $returnedQty = (int) ($item->returns?->sum('quantity') ?? 0);
 
-                $productName = $item->is_borrowed_item
-                    ? $item->borrowItem?->item_name // borrowed item
-                    : $item->variant?->product?->name;
+                // ---- Resolve display name via type guards
+                if ($item->isVariant()) {
+                    $productName = $item->variant?->product?->name;
+                    $productId = $item->variant?->product_id;
+                } elseif ($item->isBorrowed()) {
+                    $productName = $item->borrowItem?->item_name;
+                    $productId = null;
+                } elseif ($item->isCatalogue()) {
+                    $productName = $item->catalogueLot?->article->product->name;
+                    $productId = $item->catalogueLot?->article_id;
+                } else {
+                    $productName = 'N/A';
+                    $productId = null;
+                }
 
                 return [
                     'id' => $item->id,
-                    'product_id' => $item->is_borrowed_item ? null : $item->variant?->product_id,
+                    'itemable_type' => class_basename($item->itemable_type),
+                    'itemable_id' => $item->itemable_id,
+                    'product_id' => $productId,
                     'product' => $productName,
                     'ordered_quantity' => (int) $item->quantity,
+                    'unit_price' => (float) $item->unit_price,
                     'total_amount' => (float) $item->total_price,
                     'has_returns' => $returnedQty > 0,
                     'returned_quantity' => $returnedQty,
-                    'is_borrowed_item' => (bool) $item->is_borrowed_item,
                 ];
-            }) ?? [];
+            }) ?? collect();
 
-            // -----------------------------
-            // Returns Summary
-            // -----------------------------
+            /* ===============================
+             | Returns Summary
+             =============================== */
             $returnsSummary = $sale->items
                     ?->filter(fn($item) => $item->returns?->isNotEmpty())
                 ->map(function ($item) {
-                    $productName = $item->is_borrowed_item
-                        ? $item->borrowItem?->item_name
-                        : $item->variant?->product?->name;
+
+                    if ($item->isVariant()) {
+                        $productName = $item->variant?->product?->name;
+                    } elseif ($item->isBorrowed()) {
+                        $productName = $item->borrowItem?->item_name;
+                    } elseif ($item->isCatalogue()) {
+                        $productName = $item->catalogueLot?->article_name;
+                    } else {
+                        $productName = 'N/A';
+                    }
 
                     return [
-                        'product_id' => $item->is_borrowed_item ? null : $item->variant?->product_id,
+                        'itemable_type' => class_basename($item->itemable_type),
+                        'itemable_id' => $item->itemable_id,
                         'product' => $productName,
-                        'returned_quantity' => $item->returns->sum('quantity'),
+                        'returned_quantity' => (int) $item->returns->sum('quantity'),
                     ];
                 })
                 ->values()
@@ -98,8 +118,6 @@ class CustomerLedgerController extends Controller
             ];
         }) ?? collect();
 
-        $ledgerBalance = (float) ($customer->ledger?->balance ?? 0);
-
         return response()->json([
             'success' => true,
             'message' => 'Customer invoice ledger fetched successfully',
@@ -108,7 +126,7 @@ class CustomerLedgerController extends Controller
                 'name' => $customer->name,
                 'email' => $customer->email,
                 'phone' => $customer->phone,
-                'balance' => $ledgerBalance,
+                'balance' => (float) ($customer->ledger?->balance ?? 0),
                 'ledger' => $ledger,
                 'summary' => [
                     'total_invoices' => $ledger->count(),
@@ -119,6 +137,8 @@ class CustomerLedgerController extends Controller
             'errors' => null,
         ]);
     }
+
+
 
 
 

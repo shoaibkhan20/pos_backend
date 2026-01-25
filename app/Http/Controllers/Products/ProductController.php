@@ -80,6 +80,7 @@ class ProductController extends Controller
                     'description' => $product->description,
                     'barcode' => $product->barcode,
                     'is_variant_product' => $product->is_variant_product,
+                    'is_catalogue_product' => false,
                     'applicable_tax' => $product->applicable_tax,
                     'brand' => optional($product->brand)->name,
                     'category' => optional($product->category)->name,
@@ -144,25 +145,42 @@ class ProductController extends Controller
                         'low_stock_threshold' => 5,
                     ];
                 } else {
-
                     if (strtolower($product->type->name) !== 'catalogue') {
-
                         // 🔹 Single / Variable (existing logic)
                         $variant = $product->variants->first();
-
                         $data['inventory'] = $variant && $variant->inventory ? [
                             'current_stock' => $variant->inventory->current_stock,
                             'low_stock_threshold' => $variant->inventory->low_stock_threshold,
                             'reorder_level' => $variant->inventory->reorder_level,
                             'last_restocked' => $variant->inventory->last_restocked,
                         ] : null;
-
                     } else {
+                        $data['is_catalogue_product'] = true;
+                        $data['articles'] = $product->articles->map(function ($article) {
+                            return [
+                                'article_id' => $article->id,
+                                'article_number' => $article->article_number,
+                                'current_stock' => $article->current_stock,
+                                'primary_image' => $article->primaryImage
+                                    ? asset('storage/' . $article->primaryImage->image_url)
+                                    : null,
+                                'lots' => $article->activeLots->map(function ($lot) {
+                                    return [
+                                        'lot_id' => $lot->id,
+                                        'lot_number' => $lot->lot_number,
+                                        'quantity' => $lot->quantity,
+                                        'warehouse_location' => $lot->warehouse_location,
+                                        'rack_number' => $lot->rack_number,
+                                        'supplier' => optional($lot->supplier)->name,
+                                    ];
+                                })->values(), // never return null
+                            ];
+                        })->values();
+
                         // 🔹 Catalogue product → sum ACTIVE lots of ALL articles
                         $totalStock = $product->articles
                             ->flatMap(fn($article) => $article->activeLots)
                             ->sum('quantity');
-
                         $data['inventory'] = [
                             'current_stock' => $totalStock,
                             'low_stock_threshold' => 5,
