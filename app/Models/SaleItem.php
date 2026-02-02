@@ -30,6 +30,30 @@ class SaleItem extends Model
     {
         return $this->morphTo();
     }
+    public function displayName(): string
+    {
+        if ($this->isVariant()) {
+            return $this->itemable?->product?->name
+                ?? 'Unknown Variant Product';
+        }
+        if ($this->isProduct()) {
+            return $this->itemable?->name
+                ?? 'Unknown Product';
+        }
+        if ($this->isBorrowed()) {
+            return $this->itemable?->item_name
+                ?? 'Unknown Product';
+        }
+        if ($this->isCatalogue()) {
+            $lot = $this->itemable;
+            return trim(implode(' ', array_filter([
+                $lot?->article?->product?->name,
+                $lot?->article?->article_number,
+                $lot?->lot_number,
+            ]))) ?: 'Unknown Lot Product';
+        }
+        return 'Unknown Item';
+    }
 
     public function returns()
     {
@@ -64,12 +88,14 @@ class SaleItem extends Model
     {
         return $this->itemable_type === ProductVariant::class;
     }
-
+    public function isProduct(): bool
+    {
+        return $this->itemable_type === Product::class;
+    }
     public function isBorrowed(): bool
     {
         return $this->itemable_type === BorrowItem::class;
     }
-
     public function isCatalogue(): bool
     {
         return $this->itemable_type === CatalogProductArticleLot::class;

@@ -8742,7 +8742,7 @@ namespace App\Models {
      * @property mixed $status
      * @property float|null $due_amount
      * @property float $total_amount
-     * @property datetime|null $invoice_date
+     * @property \Illuminate\Support\Carbon|null $invoice_date
      * @property string|null $invoice_no
      * @property mixed $supplier_id
      * @property int $id

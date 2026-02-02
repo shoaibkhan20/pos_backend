@@ -26,8 +26,8 @@ class ReturnPurchaseController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.reason' => ['required|string'],
-            'items.*.remarks' => ['nullable|string'],
+            'items.*.reason' => ['required','string'],
+            'items.*.remarks' => ['nullable','string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);

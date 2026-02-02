@@ -50,7 +50,28 @@ class PurchaseItem extends Model
 
     /* ==========================
      | Accessors (SAFE)
-     ========================== */
+    ============================*/
+    public function displayName(): string
+    {
+        if ($this->isVariant()) {
+            return $this->itemable?->product?->name
+                ?? 'Unknown Variant Product';
+        }
+        if ($this->isProduct()) {
+            return $this->itemable?->name
+                ?? 'Unknown Product';
+        }
+        if ($this->isCatalogueLot()) {
+            $lot = $this->itemable;
+            return trim(implode(' ', array_filter([
+                $lot?->article?->product?->name,
+                $lot?->article?->article_number,
+                $lot?->lot_number,
+            ]))) ?: 'Unknown Lot Product';
+        }
+        return 'Unknown Item';
+    }
+
     public function getProductVariationAttribute()
     {
         return $this->isVariant() ? $this->itemable : null;
@@ -85,6 +106,8 @@ class PurchaseItem extends Model
         return $this->itemable_type === CatalogProductArticleLot::class;
     }
 
+
+
     /* ==========================
      | Quantities
      ========================== */
@@ -96,12 +119,11 @@ class PurchaseItem extends Model
 
     public function totalReceivedQuantity()
     {
-        return $this->receivings()->sum('received_quantity');
+        return (string) $this->receivings()->sum('received_quantity');
     }
 
     public function remainingQuantity()
     {
-        return $this->quantity
-            - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());
+        return $this->quantity - ($this->totalReceivedQuantity() - $this->totalReturnsQuantity());
     }
 }

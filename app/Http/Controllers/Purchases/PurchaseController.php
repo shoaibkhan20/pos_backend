@@ -484,7 +484,7 @@ class PurchaseController extends Controller
                 'product_id' => $product_id,
                 'variant_id' => $variant_id,
                 'name' => $name,
-                'quantity' => $p->remainingQuantity(),
+                'quantity' => $p->quantity,
                 'received_quantity' => $p->totalReceivedQuantity(),
                 'returns_quantity' => $p->totalReturnsQuantity(),
                 'purchase_price' => $p->purchase_price,
@@ -588,7 +588,6 @@ class PurchaseController extends Controller
             ]);
 
             $stockQty = min($validated['received_quantity'], $availableToReceive);
-
             // Handle stock movement
             if ($purchaseItem->isVariant()) {
                 StockMovement::create([

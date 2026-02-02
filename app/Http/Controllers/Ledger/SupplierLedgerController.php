@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ledger;
 
 use App\Http\Controllers\Controller;
+use App\Models\PurchaseItem;
 use App\Models\Supplier;
 use App\Models\SupplierAccount;
 use Illuminate\Http\Request;
@@ -135,12 +136,13 @@ class SupplierLedgerController extends Controller
     //     ]);
     // }
 
+
     public function supplierInvoiceLedger($supplierId)
     {
         $supplier = Supplier::with([
             'account',
             'purchases.payments',
-            'purchases.products.product',
+            'purchases.products.itemable',
             'purchases.products.returns',
         ])->find($supplierId);
 
@@ -155,44 +157,88 @@ class SupplierLedgerController extends Controller
 
         $ledger = $supplier->purchases?->map(function ($purchase) {
 
-            $totalReceived = $purchase->payments?->where('type', 'credit')->sum('amount') ?? 0;
+            $totalReceived = $purchase->payments
+                    ?->where('type', 'credit')
+                ->sum('amount') ?? 0;
 
-            // -----------------------------
-            // 🔹 Existing products mapping (UNCHANGED)
-            // -----------------------------
-            $products = $purchase->products?->map(function ($item) {
+            /* -----------------------------
+             | Products (SAME RESPONSE SHAPE)
+             ----------------------------- */
+            $products = $purchase->products?->map(function (PurchaseItem $item) {
 
-                $returnedQty = $item->returns?->sum('quantity') ?? 0;
+                $returnedQty = (int) $item->totalReturnsQuantity();
+
+                // 🔹 Virtual product_id (for backward compatibility only)
+                $productId =
+                    $item->isVariant()
+                    ? $item->productVariation?->product?->id
+                    : ($item->isProduct()
+                        ? $item->product?->id
+                        : ($item->isCatalogueLot()
+                            ? $item->catalogueLot?->product?->id
+                            : null
+                        )
+                    );
 
                 return [
-                    // 'purchase_item_id' => $item->id ?? null,
-                    'id' => $item->id ?? null,
-                    'product_id' => $item->product_id ?? null,
-                    'product' => $item->product?->name ?? null,
+                    'id' => $item->id,
+                    'product_id' => $productId,
+                    'product' => $item->displayName(), // ✅ single source of truth
                     'ordered_quantity' => $item->quantity,
-                    'received_quantity' => (int) $item->totalReceivedQuantity() ?? 0,
+                    'received_quantity' => (int) $item->totalReceivedQuantity(),
                     'has_returns' => $returnedQty > 0,
-                    'returned_quantity' => (int) $returnedQty,
+                    'returned_quantity' => $returnedQty,
                 ];
             }) ?? [];
 
-            // -----------------------------
-            // ➕ NEW: Returns Summary (AGGREGATED, NON-BREAKING)
-            // -----------------------------
+            /* -----------------------------
+             | Returns Summary (SAME SHAPE)
+             ----------------------------- */
             $returnsSummary = $purchase->products
-                    ?->filter(fn($item) => $item->returns?->isNotEmpty())
-                ->groupBy('product_id')
+                    ?->filter(fn(PurchaseItem $item) => $item->returns->isNotEmpty())
+                ->groupBy(function (PurchaseItem $item) {
+
+                    if ($item->isVariant()) {
+                        return 'product-' . $item->productVariation?->product?->id;
+                    }
+
+                    if ($item->isProduct()) {
+                        return 'product-' . $item->product?->id;
+                    }
+
+                    if ($item->isCatalogueLot()) {
+                        return 'product-' . $item->catalogueLot?->product?->id;
+                    }
+
+                    return 'unknown';
+                })
                 ->map(function ($items) {
+
+                    /** @var PurchaseItem $first */
+                    $first = $items->first();
+
+                    $productId =
+                        $first->isVariant()
+                        ? $first->productVariation?->product?->id
+                        : ($first->isProduct()
+                            ? $first->product?->id
+                            : ($first->isCatalogueLot()
+                                ? $first->catalogueLot?->product?->id
+                                : null
+                            )
+                        );
+
                     return [
-                        'product_id' => $items->first()->product_id ?? null,
-                        'product' => $items->first()->product?->name ?? null,
+                        'product_id' => $productId,
+                        'product' => $first->displayName(), // ✅ reused cleanly
                         'returned_quantity' => $items->sum(
-                            fn($item) => $item->returns->sum('quantity')
+                            fn(PurchaseItem $item) => $item->returns->sum('quantity')
                         ),
                     ];
                 })
                 ->values()
                 ->all() ?? [];
+
             return [
                 'purchase_id' => $purchase->id,
                 'invoice_date' => $purchase->invoice_date?->format('Y-m-d'),
@@ -202,9 +248,7 @@ class SupplierLedgerController extends Controller
                 'balance' => (float) ($purchase->due_amount ?? 0),
                 'purchase_status' => $purchase->status,
                 'payment_status' => $purchase->payment_status,
-                // existing data
                 'products' => $products,
-                // new additive insight
                 'returns_summary' => $returnsSummary,
             ];
         }) ?? [];
@@ -230,5 +274,7 @@ class SupplierLedgerController extends Controller
             'errors' => null,
         ]);
     }
+
+
 
 }
