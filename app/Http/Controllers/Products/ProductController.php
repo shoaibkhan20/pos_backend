@@ -37,19 +37,12 @@ class ProductController extends Controller
             'unit:id,name,abbreviation',
             'type:id,name',
             'taxType:id,name,rate',
-
-            // 🔹 Product-level images
             'images:id,imageable_id,imageable_type,image_url,is_primary,display_order',
-
-            // 🔹 Variants (with inventory and values)
             'variants:id,product_id,variant_value_id,sku,is_active',
             'variants.value:id,attribute_id,value',
             'variants.value.attribute:id,name',
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
-
-            // 🔹 Product-level prices
             'prices.customerType:id,name,discount_rate',
-
             'articles.activeLots',
             'articles.primaryImage',
         ])
@@ -94,7 +87,6 @@ class ProductController extends Controller
                     'tax_rate' => optional($product->taxType)->rate,
                 ];
 
-                // ✅ Include product-level prices
                 $data['prices'] = $product->prices->map(fn($price) => [
                     'customer_type' => optional($price->customerType)->name,
                     'discount_rate' => optional($price->customerType)->discount_rate,
@@ -106,25 +98,24 @@ class ProductController extends Controller
                 $productType = strtolower(optional($product->type)->name);
 
                 if ($productType === 'catalogue') {
-                    // Latest article image becomes primary
                     $latestArticleImage = $product->articles
                         ->flatMap(fn($article) => $article->images)
                         ->sortBy('created_at')
                         ->last();
+
                     $data['primary_image'] = $latestArticleImage
                         ? asset('storage/' . $latestArticleImage->image_url)
                         : null;
                 } else {
-                    // Single / Variable products use product images
                     $primaryImage = $product->images
                         ->sortBy('created_at')
                         ->last();
+
                     $data['primary_image'] = $primaryImage
                         ? asset('storage/' . $primaryImage->image_url)
                         : null;
                 }
 
-                // ✅ Handle variant-based products
                 if ($product->is_variant_product) {
                     $data['variants'] = $product->variants->map(function ($variant) {
                         return [
@@ -137,8 +128,9 @@ class ProductController extends Controller
                             'value_id' => optional($variant->value)->id,
                         ];
                     });
-                    // 🔹 Combine total stock info from all variants
+
                     $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
+
                     $data['inventory'] = [
                         'current_stock' => $totalStock,
                         'variants_count' => $product->variants->count(),
@@ -146,16 +138,19 @@ class ProductController extends Controller
                     ];
                 } else {
                     if (strtolower($product->type->name) !== 'catalogue') {
-                        // 🔹 Single / Variable (existing logic)
                         $variant = $product->variants->first();
-                        $data['inventory'] = $variant && $variant->inventory ? [
-                            'current_stock' => $variant->inventory->current_stock,
-                            'low_stock_threshold' => $variant->inventory->low_stock_threshold,
-                            'reorder_level' => $variant->inventory->reorder_level,
-                            'last_restocked' => $variant->inventory->last_restocked,
-                        ] : null;
+
+                        $data['inventory'] = $variant && $variant->inventory
+                            ? [
+                                'current_stock' => $variant->inventory->current_stock,
+                                'low_stock_threshold' => $variant->inventory->low_stock_threshold,
+                                'reorder_level' => $variant->inventory->reorder_level,
+                                'last_restocked' => $variant->inventory->last_restocked,
+                            ]
+                            : null;
                     } else {
                         $data['is_catalogue_product'] = true;
+
                         $data['articles'] = $product->articles->map(function ($article) {
                             return [
                                 'article_id' => $article->id,
@@ -173,19 +168,18 @@ class ProductController extends Controller
                                         'rack_number' => $lot->rack_number,
                                         'supplier' => optional($lot->supplier)->name,
                                     ];
-                                })->values(), // never return null
+                                })->values(),
                             ];
                         })->values();
 
-                        // 🔹 Catalogue product → sum ACTIVE lots of ALL articles
                         $totalStock = $product->articles
                             ->flatMap(fn($article) => $article->activeLots)
                             ->sum('quantity');
+
                         $data['inventory'] = [
                             'current_stock' => $totalStock,
                             'low_stock_threshold' => 5,
                             'reorder_level' => 5,
-                            // 'last_restocked' => $variant->inventory->last_restocked,
                             'articles_count' => $product->articles->count(),
                             'lots_count' => $product->articles
                                 ->flatMap(fn($a) => $a->activeLots)
@@ -193,6 +187,7 @@ class ProductController extends Controller
                         ];
                     }
                 }
+
                 return $data;
             });
 
