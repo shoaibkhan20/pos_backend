@@ -24,11 +24,9 @@ class SupplierLedgerService
         ?string $remarks = null
     ): SupplierAccountTransaction {
         return DB::transaction(function () use ($account, $amount, $purchaseId, $supplierPaymentId, $remarks) {
-
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
-
             // Increase balance (you owe supplier more)
             $newBalance = $account->balance + $amount;
             $account->balance = $newBalance;

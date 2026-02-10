@@ -378,26 +378,16 @@ class PurchaseController extends Controller
                     'Purchase time payment',
                     $purchase->id,
                 );
+            }
 
-                if ($totalAmount > 0) {
-                    if ($paymentData['amount'] >= $totalAmount) {
-                        $this->ledgerService->debit(
-                            $account,
-                            $totalAmount,
-                            $purchase->id,
-                            $payment->id,
-                            'Amount used for purchase'
-                        );
-                    } else {
-                        $this->ledgerService->debit(
-                            $account,
-                            $paymentData['amount'],
-                            $purchase->id,
-                            $payment->id,
-                            'Amount used for purchase'
-                        );
-                    }
-                }
+            if ($totalAmount > 0) {
+                $this->ledgerService->debit(
+                    $account,
+                    $totalAmount,
+                    $purchase->id,
+                    null,
+                    'Amount used for purchase'
+                );
             }
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
