@@ -77,12 +77,14 @@ class InvoiceController extends Controller
         $invoice = Invoice::query()
             ->with([
                 'sale:id,customer_id,total_amount,grand_total,sale_date',
-                'sale.customer:id,name',
+                'sale.customer:id,name,customer_type_id',
+                'sale.customer.type:id,name',
                 'sale.payments:id,sale_id,amount,payment_method,payment_date',
                 'sale.items',
             ])
             ->where('invoice_number', $invoiceNumber)
             ->first();
+
         if (!$invoice) {
             return response()->json([
                 'success' => false,
@@ -90,22 +92,30 @@ class InvoiceController extends Controller
                 'data' => null,
             ], 404);
         }
+
         $sale = $invoice->sale;
+
         $totalPaid = $sale->payments->sum('amount');
         $grandTotal = $sale->grand_total ?? 0;
+
+        $customerName = $sale->customer?->name ?? 'Walk-in';
+        $customerType = $sale->customer?->type?->name ?? 'walk-in';
+
         return response()->json([
             'success' => true,
             'message' => 'Invoice fetched successfully',
             'data' => [
                 'invoice_number' => $invoice->invoice_number,
                 'sale_date' => $sale->sale_date,
+
                 'customer' => [
-                    'name' => $sale->customer->name ?? 'Walk-in',
-                    'type' => $sale->customer->type?->name ?? 'Walk-in'
+                    'name' => $customerName,
+                    'type' => $customerType, // ✅ never null
                 ],
+
                 'items' => $sale->items->map(function ($item) {
                     return [
-                        'name' => $item->displayName(), // 🔥 abstraction layer
+                        'name' => $item->displayName(),
                         'quantity' => $item->quantity,
                         'unit_price' => $item->unit_price,
                         'tax_rate' => $item->tax_rate,
@@ -113,12 +123,14 @@ class InvoiceController extends Controller
                         'total_price' => $item->total_price,
                     ];
                 }),
+
                 'summary' => [
                     'total_amount' => $sale->total_amount,
                     'grand_total' => $grandTotal,
                     'total_paid' => $totalPaid,
                     'balance' => $grandTotal - $totalPaid,
                 ],
+
                 'payments' => $sale->payments->map(fn($p) => [
                     'amount' => $p->amount,
                     'method' => $p->payment_method,
@@ -127,6 +139,7 @@ class InvoiceController extends Controller
             ],
         ]);
     }
+
     /**
      * Update the specified resource in storage.
      */
