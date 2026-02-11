@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Suppliers;
 
 use App\Http\Controllers\Controller;
 use App\Http\Services\SupplierLedgerService;
+use App\Http\Services\SupplierPaymentAllocationService;
 use App\Models\SupplierAccount;
 use App\Models\SupplierPayment;
 use Illuminate\Http\Request;
@@ -11,11 +12,13 @@ use Illuminate\Http\Request;
 class SupplierPaymentsController extends Controller
 {
     protected SupplierLedgerService $ledgerService;
-
-    public function __construct(SupplierLedgerService $ledgerService)
+    protected SupplierPaymentAllocationService $paymentAllocationService;
+    public function __construct(SupplierLedgerService $ledgerService, SupplierPaymentAllocationService $paymentAllocationService)
     {
         $this->ledgerService = $ledgerService;
+        $this->paymentAllocationService = $paymentAllocationService;
     }
+
 
     public function index(Request $request)
     {
@@ -97,7 +100,7 @@ class SupplierPaymentsController extends Controller
             $payment,
             'Upfront payment'
         );
-
+        
         return response()->json([
             'success' => true,
             'message' => 'Payment recorded successfully',
@@ -140,8 +143,8 @@ class SupplierPaymentsController extends Controller
                         'payment_method' => $tx->payment->payment_method,
                         'notes' => $tx->payment->notes,
                         'receipt_image' => $tx->payment->receipt_image
-                                            ? asset('storage/'.$tx->payment->receipt_image)
-                                            : null,
+                            ? asset('storage/' . $tx->payment->receipt_image)
+                            : null,
                     ];
                 }
                 return $data;

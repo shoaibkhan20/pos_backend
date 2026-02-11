@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Purchases;
 
 use App\Http\Controllers\Controller;
 use App\Http\Services\SupplierLedgerService;
+use App\Http\Services\SupplierPaymentAllocationService;
 use App\Models\CatalogProductArticleLot;
 use App\Models\Product;
 use App\Models\ProductBatch;
@@ -23,9 +24,11 @@ use Carbon\Carbon;
 class PurchaseController extends Controller
 {
     protected SupplierLedgerService $ledgerService;
-    public function __construct(SupplierLedgerService $ledgerService)
+    protected SupplierPaymentAllocationService $paymentAllocationService;
+    public function __construct(SupplierLedgerService $ledgerService, SupplierPaymentAllocationService $paymentAllocationService)
     {
         $this->ledgerService = $ledgerService;
+        $this->paymentAllocationService = $paymentAllocationService;
     }
 
     public function index(Request $request)
@@ -350,6 +353,16 @@ class PurchaseController extends Controller
                 ['supplier_id' => $validated['supplier_id']],
                 ['balance' => 0]
             );
+
+            if ($totalAmount > 0) {
+                $this->ledgerService->debit(
+                    $account,
+                    $totalAmount,
+                    $purchase->id,
+                    null,
+                    'Amount used for purchase'
+                );
+            }
             // -----------------------------------
             // 5) PROCESS PAYMENTS
             // -----------------------------------
@@ -380,18 +393,17 @@ class PurchaseController extends Controller
                 );
             }
 
-            if ($totalAmount > 0) {
-                $this->ledgerService->debit(
-                    $account,
-                    $totalAmount,
-                    $purchase->id,
-                    null,
-                    'Amount used for purchase'
-                );
-            }
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
             // -----------------------------------
+            // if ($account->balance < 0) {
+            //     $purchase->refresh(); // get updated due_amount from ledger allocation
+            //     if ($purchase->due_amount <= 0) {
+            //         $purchase->update(['payment_status' => 'paid', 'due_amount' => 0]);
+            //     } elseif ($purchase->due_amount < $totalAmount) {
+            //         $purchase->update(['payment_status' => 'partial']);
+            //     }
+            // }
             if ($totalPayments > 0) {
                 if ($totalPayments < $totalAmount) {
                     $due = $totalAmount - $totalPayments;

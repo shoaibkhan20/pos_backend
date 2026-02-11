@@ -1,7 +1,7 @@
 <?php
 
 namespace App\Http\Services;
-
+use App\Http\Services\SupplierPaymentAllocationService;
 use App\Models\ProductBatch;
 use App\Models\Purchase;
 use App\Models\SupplierAccount;
@@ -12,6 +12,11 @@ use Exception;
 
 class SupplierLedgerService
 {
+    protected SupplierPaymentAllocationService $paymentAllocationService;
+    public function __construct(SupplierPaymentAllocationService $paymentAllocationService)
+    {
+        $this->paymentAllocationService = $paymentAllocationService;
+    }
     /**
      * Record a DEBIT (increase payable, e.g. purchase)
      * Supports linking purchase_id + supplier_payment_id (if needed)
@@ -44,8 +49,6 @@ class SupplierLedgerService
             ]);
         });
     }
-
-
     /**
      * Record a CREDIT (payment to supplier)
      * ***Do not modify — already aligned with your new structure***
@@ -61,13 +64,11 @@ class SupplierLedgerService
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
-
             // Reduce liability (you paid supplier)
             $newBalance = $account->balance - $amount;
             $account->balance = $newBalance;
             $account->save();
-
-            return SupplierAccountTransaction::create([
+            $transaction = SupplierAccountTransaction::create([
                 'supplier_account_id' => $account->id,
                 'supplier_payment_id' => $payment?->id, // null-safe now
                 'purchase_id' => $purchaseId,
@@ -76,6 +77,8 @@ class SupplierLedgerService
                 'balance_after' => $newBalance,
                 'remarks' => $remarks,
             ]);
+            $this->paymentAllocationService->allocate($account);
+            return $transaction;
         });
     }
 
@@ -91,11 +94,9 @@ class SupplierLedgerService
         ?string $remarks = null
     ): SupplierAccountTransaction {
         return DB::transaction(function () use ($account, $amount, $purchaseId, $remarks) {
-
             if ($amount <= 0) {
                 throw new Exception("Amount must be greater than zero.");
             }
-
             // Return reduces payable
             $newBalance = $account->balance - $amount;
             $account->balance = $newBalance;
