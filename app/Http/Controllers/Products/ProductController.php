@@ -29,9 +29,9 @@ class ProductController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::with([
+        $paginator = Product::with([
             'brand:id,name',
             'category:id,name',
             'unit:id,name,abbreviation',
@@ -64,140 +64,149 @@ class ProductController extends Controller
                 'base_unit_value',
             ])
             ->latest()
-            ->get()
-            ->map(function ($product) {
-                $data = [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'sku' => $product->sku_prefix ?? 'N/A',
-                    'description' => $product->description,
-                    'barcode' => $product->barcode,
-                    'is_variant_product' => $product->is_variant_product,
-                    'is_catalogue_product' => false,
-                    'applicable_tax' => $product->applicable_tax,
-                    'brand' => optional($product->brand)->name,
-                    'category' => optional($product->category)->name,
-                    'supplier' => optional($product->supplier)->name,
-                    'unit' => optional($product->unit)->name,
-                    'unit_abbreviation' => optional($product->unit)->abbreviation,
-                    'base_unit_name' => $product->base_unit_name,
-                    'base_unit_value' => $product->base_unit_value,
-                    'type' => optional($product->type)->name,
-                    'tax_type' => optional($product->taxType)->name,
-                    'tax_rate' => optional($product->taxType)->rate,
+            ->paginate(10);
+
+        $products = $paginator->getCollection()->map(function ($product) {
+            $data = [
+                'id' => $product->id,
+                'name' => $product->name,
+                'sku' => $product->sku_prefix ?? 'N/A',
+                'description' => $product->description,
+                'barcode' => $product->barcode,
+                'is_variant_product' => $product->is_variant_product,
+                'is_catalogue_product' => false,
+                'applicable_tax' => $product->applicable_tax,
+                'brand' => optional($product->brand)->name,
+                'category' => optional($product->category)->name,
+                'supplier' => optional($product->supplier)->name,
+                'unit' => optional($product->unit)->name,
+                'unit_abbreviation' => optional($product->unit)->abbreviation,
+                'base_unit_name' => $product->base_unit_name,
+                'base_unit_value' => $product->base_unit_value,
+                'type' => optional($product->type)->name,
+                'tax_type' => optional($product->taxType)->name,
+                'tax_rate' => optional($product->taxType)->rate,
+            ];
+
+            $data['prices'] = $product->prices->map(fn($price) => [
+                'customer_type' => optional($price->customerType)->name,
+                'discount_rate' => optional($price->customerType)->discount_rate,
+                'price' => $price->price,
+                'effective_from' => $price->effective_from,
+                'effective_to' => $price->effective_to,
+            ]);
+
+            $productType = strtolower(optional($product->type)->name);
+
+            if ($productType === 'catalogue') {
+                $latestArticleImage = $product->articles
+                    ->flatMap(fn($article) => $article->images)
+                    ->sortBy('created_at')
+                    ->last();
+
+                $data['primary_image'] = $latestArticleImage
+                    ? asset('storage/' . $latestArticleImage->image_url)
+                    : null;
+            } else {
+                $primaryImage = $product->images
+                    ->sortBy('created_at')
+                    ->last();
+
+                $data['primary_image'] = $primaryImage
+                    ? asset('storage/' . $primaryImage->image_url)
+                    : null;
+            }
+
+            if ($product->is_variant_product) {
+                $data['variants'] = $product->variants->map(function ($variant) {
+                    return [
+                        'id' => $variant->id,
+                        'sku' => $variant->sku,
+                        'is_active' => $variant->is_active,
+                        'attribute' => optional(optional($variant->value)->attribute)->name,
+                        'attribute_id' => optional(optional($variant->value)->attribute)->id,
+                        'value' => optional($variant->value)->value,
+                        'value_id' => optional($variant->value)->id,
+                    ];
+                });
+
+                $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
+
+                $data['inventory'] = [
+                    'current_stock' => $totalStock,
+                    'variants_count' => $product->variants->count(),
+                    'low_stock_threshold' => 5,
                 ];
-
-                $data['prices'] = $product->prices->map(fn($price) => [
-                    'customer_type' => optional($price->customerType)->name,
-                    'discount_rate' => optional($price->customerType)->discount_rate,
-                    'price' => $price->price,
-                    'effective_from' => $price->effective_from,
-                    'effective_to' => $price->effective_to,
-                ]);
-
-                $productType = strtolower(optional($product->type)->name);
-
-                if ($productType === 'catalogue') {
-                    $latestArticleImage = $product->articles
-                        ->flatMap(fn($article) => $article->images)
-                        ->sortBy('created_at')
-                        ->last();
-
-                    $data['primary_image'] = $latestArticleImage
-                        ? asset('storage/' . $latestArticleImage->image_url)
-                        : null;
+            } else {
+                if (strtolower($product->type->name) !== 'catalogue') {
+                    $variant = $product->variants->first();
+                    $data['inventory'] = $variant && $variant->inventory ? [
+                        'current_stock' => $variant->inventory->current_stock,
+                        'low_stock_threshold' => $variant->inventory->low_stock_threshold,
+                        'reorder_level' => $variant->inventory->reorder_level,
+                        'last_restocked' => $variant->inventory->last_restocked,
+                    ] : null;
                 } else {
-                    $primaryImage = $product->images
-                        ->sortBy('created_at')
-                        ->last();
-
-                    $data['primary_image'] = $primaryImage
-                        ? asset('storage/' . $primaryImage->image_url)
-                        : null;
-                }
-
-                if ($product->is_variant_product) {
-                    $data['variants'] = $product->variants->map(function ($variant) {
+                    $data['is_catalogue_product'] = true;
+                    $data['articles'] = $product->articles->map(function ($article) {
                         return [
-                            'id' => $variant->id,
-                            'sku' => $variant->sku,
-                            'is_active' => $variant->is_active,
-                            'attribute' => optional(optional($variant->value)->attribute)->name,
-                            'attribute_id' => optional(optional($variant->value)->attribute)->id,
-                            'value' => optional($variant->value)->value,
-                            'value_id' => optional($variant->value)->id,
+                            'article_id' => $article->id,
+                            'article_number' => $article->article_number,
+                            'current_stock' => $article->current_stock,
+                            'primary_image' => $article->primaryImage
+                                ? asset('storage/' . $article->primaryImage->image_url)
+                                : null,
+                            'lots' => $article->activeLots->map(function ($lot) {
+                                return [
+                                    'lot_id' => $lot->id,
+                                    'lot_number' => $lot->lot_number,
+                                    'quantity' => $lot->quantity,
+                                    'warehouse_location' => $lot->warehouse_location,
+                                    'rack_number' => $lot->rack_number,
+                                    'supplier' => optional($lot->supplier)->name,
+                                ];
+                            })->values(),
                         ];
-                    });
+                    })->values();
 
-                    $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
+                    $totalStock = $product->articles
+                        ->flatMap(fn($article) => $article->activeLots)
+                        ->sum('quantity');
 
                     $data['inventory'] = [
                         'current_stock' => $totalStock,
-                        'variants_count' => $product->variants->count(),
                         'low_stock_threshold' => 5,
+                        'reorder_level' => 5,
+                        'articles_count' => $product->articles->count(),
+                        'lots_count' => $product->articles
+                            ->flatMap(fn($a) => $a->activeLots)
+                            ->count(),
                     ];
-                } else {
-                    if (strtolower($product->type->name) !== 'catalogue') {
-                        $variant = $product->variants->first();
-
-                        $data['inventory'] = $variant && $variant->inventory
-                            ? [
-                                'current_stock' => $variant->inventory->current_stock,
-                                'low_stock_threshold' => $variant->inventory->low_stock_threshold,
-                                'reorder_level' => $variant->inventory->reorder_level,
-                                'last_restocked' => $variant->inventory->last_restocked,
-                            ]
-                            : null;
-                    } else {
-                        $data['is_catalogue_product'] = true;
-
-                        $data['articles'] = $product->articles->map(function ($article) {
-                            return [
-                                'article_id' => $article->id,
-                                'article_number' => $article->article_number,
-                                'current_stock' => $article->current_stock,
-                                'primary_image' => $article->primaryImage
-                                    ? asset('storage/' . $article->primaryImage->image_url)
-                                    : null,
-                                'lots' => $article->activeLots->map(function ($lot) {
-                                    return [
-                                        'lot_id' => $lot->id,
-                                        'lot_number' => $lot->lot_number,
-                                        'quantity' => $lot->quantity,
-                                        'warehouse_location' => $lot->warehouse_location,
-                                        'rack_number' => $lot->rack_number,
-                                        'supplier' => optional($lot->supplier)->name,
-                                    ];
-                                })->values(),
-                            ];
-                        })->values();
-
-                        $totalStock = $product->articles
-                            ->flatMap(fn($article) => $article->activeLots)
-                            ->sum('quantity');
-
-                        $data['inventory'] = [
-                            'current_stock' => $totalStock,
-                            'low_stock_threshold' => 5,
-                            'reorder_level' => 5,
-                            'articles_count' => $product->articles->count(),
-                            'lots_count' => $product->articles
-                                ->flatMap(fn($a) => $a->activeLots)
-                                ->count(),
-                        ];
-                    }
                 }
+            }
 
-                return $data;
-            });
+            return $data;
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Product list fetched successfully',
             'data' => $products,
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+                'has_more' => $paginator->hasMorePages(),
+                'next_page' => $paginator->hasMorePages()
+                    ? $paginator->currentPage() + 1
+                    : null,
+                    
+            ],
             'errors' => null,
         ], 200);
     }
+
 
     /**
      * Show the form for creating a new resource.
