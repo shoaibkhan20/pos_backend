@@ -31,6 +31,11 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
+        // ✅ Default limit = 10
+        // ✅ Max limit = 100 (safety guard)
+        $limit = (int) $request->query('limit', 10);
+        $limit = $limit > 0 ? $limit : 10;
+        $limit = min($limit, 100);
         $paginator = Product::with([
             'brand:id,name',
             'category:id,name',
@@ -64,7 +69,7 @@ class ProductController extends Controller
                 'base_unit_value',
             ])
             ->latest()
-            ->paginate(10);
+            ->paginate($limit);
 
         $products = $paginator->getCollection()->map(function ($product) {
             $data = [
@@ -201,7 +206,7 @@ class ProductController extends Controller
                 'next_page' => $paginator->hasMorePages()
                     ? $paginator->currentPage() + 1
                     : null,
-                    
+
             ],
             'errors' => null,
         ], 200);
