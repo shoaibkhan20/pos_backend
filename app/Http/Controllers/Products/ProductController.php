@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\BatchVariant;
 use App\Models\CatalogProductArticle;
 use App\Models\CatalogProductArticleLot;
+use App\Models\CatalogueColor;
+use App\Models\CatalogueProductAttribute;
+use App\Models\CatalogueShape;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
@@ -276,12 +279,13 @@ class ProductController extends Controller
             'articles.*.lots.*.warehouse_location' => 'nullable|string|max:100',
             'articles.*.lots.*.rack_number' => 'nullable|string|max:100',
             'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
+            'shape_id' => 'nullable|exists:catalogue_shapes,id',
+            'color_id' => 'nullable|exists:catalogue_colors,id',
             // direct product image for single and variable product
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         DB::beginTransaction();
-
         // ----------------------------
         // ✅ Product type
         // ----------------------------
@@ -290,7 +294,6 @@ class ProductController extends Controller
             ['name' => $productTypeName],
             ['description' => null]
         );
-
         // ----------------------------
         // ✅ Normalize and find/create the main unit
         // ----------------------------
@@ -302,7 +305,6 @@ class ProductController extends Controller
                 ['abbreviation' => substr($unitName, 0, 5)]
             );
         }
-
         // ----------------------------
         // 🔹 Generate category-based SKU prefix
         // ----------------------------
@@ -320,7 +322,6 @@ class ProductController extends Controller
         } else {
             $skuPrefix = strtoupper(trim($validated['sku_prefix']));
         }
-
         // ----------------------------
         // ✅ CREATE PRODUCT
         // ----------------------------
@@ -371,7 +372,6 @@ class ProductController extends Controller
                 'is_primary' => true,
             ]);
         }
-
         // ----------------------------
         // ✅ PRODUCT TYPE HANDLING
         // ----------------------------
@@ -463,6 +463,20 @@ class ProductController extends Controller
                         }
                     }
                 }
+            }
+            if (!empty($validated['shape_id'])) {
+                CatalogueProductAttribute::create([
+                    'product_id' => $product->id,
+                    'attributable_id' => $validated['shape_id'],
+                    'attributable_type' => CatalogueShape::class,
+                ]);
+            }
+            if (!empty($validated['color_id'])) {
+                CatalogueProductAttribute::create([
+                    'product_id' => $product->id,
+                    'attributable_id' => $validated['color_id'],
+                    'attributable_type' => CatalogueColor::class,
+                ]);
             }
         } else {
             // 🔹 Non-variant / single product logic

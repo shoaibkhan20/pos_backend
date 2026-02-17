@@ -27,6 +27,8 @@ use App\Http\Controllers\Suppliers\SupplierPaymentsController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\RolePermissionController;
 use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\Products\CatalogueColorController;
+use App\Http\Controllers\Products\CatalogueShapeController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -38,7 +40,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
     });
-    
+
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/users', [UserController::class, 'register']);
     Route::get('/users', [UserController::class, 'index']);
@@ -73,6 +75,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // variations
     Route::apiResource('variations', VariantAttributeController::class);
     Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);
+    // Catalogue product attributes
+    Route::apiResource('catalogue-colors', CatalogueColorController::class);
+    Route::apiResource('catalogue-shapes', CatalogueShapeController::class);
     // products
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);

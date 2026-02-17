@@ -130,10 +130,33 @@ class Product extends Model
         return $this->morphMany(Image::class, 'imageable');
     }
 
-
     public function articles()
     {
         return $this->hasMany(CatalogProductArticle::class);
     }
 
+    public function catalogueAttribute()
+    {
+        return $this->hasMany(CatalogueProductAttribute::class);
+    }
+    /**
+     * Product Colors
+     */
+    public function colors()
+    {
+        return $this->morphedByMany(
+            CatalogueColor::class,
+            'attributable',
+            'catalogue_product_attributes'
+        );
+    }
+
+    public function shapes()
+    {
+        return $this->morphedByMany(
+            CatalogueShape::class,
+            'attributable',
+            'catalogue_product_attributes'
+        );
+    }
 }
