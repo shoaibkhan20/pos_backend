@@ -38,12 +38,12 @@ class Customer extends Model
         return $this->hasMany(Sale::class, 'customer_id');
     }
 
-    public function ledger():HasOne
+    public function ledger(): HasOne
     {
-        return $this->hasOne(CustomerLedger::class,'customer_id');
+        return $this->hasOne(CustomerLedger::class, 'customer_id');
     }
 
-    
+
     // public function sales()
     // {
     //     return $this->hasManyThrough(

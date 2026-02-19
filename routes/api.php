@@ -41,7 +41,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
     });
-
     // Dashboard Statistics
     Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
 
@@ -55,6 +54,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/roles', [RolePermissionController::class, 'createRoleWithPermissions']);
     Route::get('/roles', [RolePermissionController::class, 'getRolesWithPermissions']);
     Route::patch('/roles/{id}', [RolePermissionController::class, 'update']);
+    Route::put('/roles/{id}', [RolePermissionController::class, 'update']);
     Route::delete('/roles/{id}', [RolePermissionController::class, 'destroy']);
     Route::post('/permissions', [RolePermissionController::class, 'createAndAssignPermissions']);
     // customer types
@@ -94,7 +94,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/pos/products', [PosController::class, 'posProducts']);
     Route::post('/pos/sell', [PosController::class, 'sell']);
     Route::get('/pos/sales', [PosController::class, 'sales']);
-
     Route::get('/pos/invoice/{invoiceNumber}', [ReturnsController::class, 'locateSaleByInvoiceNumber']);
     Route::post('/pos/returns', [ReturnsController::class, 'processReturn']);
     // invoices
@@ -103,8 +102,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
-
-
 
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);

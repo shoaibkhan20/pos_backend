@@ -60,4 +60,6 @@ class Sale extends Model
     public function returns(){
         return $this->hasMany(PosReturn::class,'sale_id');
     }
+
+    
 }
