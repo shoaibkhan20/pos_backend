@@ -32,6 +32,8 @@ class PosController extends Controller
         // Step 1: Customer type lookup
         // =============================
         $typeSlug = $request->query('customer_type');
+        $searchQuery = $request->query('search');
+
         if (!$typeSlug) {
             return response()->json([
                 'success' => true,
@@ -39,7 +41,9 @@ class PosController extends Controller
                 'data' => [],
             ], 200);
         }
+
         $customerType = CustomerType::where('name', 'like', $typeSlug)->first();
+
         if (!$customerType) {
             return response()->json([
                 'success' => false,
@@ -47,14 +51,18 @@ class PosController extends Controller
                 'data' => [],
             ], 404);
         }
+
         $customerTypeId = $customerType->id;
+
         // =============================
         // Step 2: Optional category filter
         // =============================
         $categoryName = $request->query('category');
         $categoryId = null;
+
         if ($categoryName && strtolower($categoryName) !== 'all') {
             $category = Category::where('name', 'like', $categoryName)->first();
+
             if (!$category) {
                 return response()->json([
                     'success' => false,
@@ -62,43 +70,92 @@ class PosController extends Controller
                     'data' => [],
                 ], 404);
             }
+
             $categoryId = $category->id;
         }
 
         // =============================
-        // Step 3: Fetch products
+        // Step 3: Pagination params
         // =============================
-        $productsQuery = Product::with([
-            'category:id,name',
-            'brand:id,name',
-            'unit:id,name',
-            'type:id,name',
-            'taxType:id,name,rate',
-            'images:id,imageable_id,imageable_type,image_url,created_at',
-            'variants' => function ($q) {
-                $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
-                    ->with([
-                        'value:id,attribute_id,value',
-                        'value.attribute:id,name',
-                        'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level',
-                    ]);
-            },
-            'prices' => function ($q) use ($customerTypeId) {
+        $perPage = $request->query('limit', 10);
+
+        // =============================
+        // Step 4: Query with SQL Filtering
+        // =============================
+        $productsQuery = Product::query()
+
+            // Must have valid price
+            ->whereHas('prices', function ($q) use ($customerTypeId) {
                 $q->where('customer_type_id', $customerTypeId)
                     ->whereNotNull('price')
-                    ->where('price', '>', 0)
-                    ->select('id', 'product_id', 'customer_type_id', 'price');
-            },
-            // Catalogue relation
-            'articles' => function ($q) {
-                $q->where('is_active', true)
-                    ->select('id', 'product_id', 'article_number', 'is_active')
-                    ->with([
-                        'lots' => fn($lq) => $lq->where('is_active', true),
-                        'images:id,imageable_id,imageable_type,image_url,created_at',
-                    ]);
-            },
-        ])
+                    ->where('price', '>', 0);
+            })
+            // Must have stock
+            ->where(function ($query) {
+
+                // Non-variant stock
+                $query->where(function ($q) {
+                    $q->where('is_variant_product', false)
+                        ->whereHas('variants.inventory', function ($inv) {
+                            $inv->where('current_stock', '>', 0);
+                        });
+                })
+
+                    // Variant stock
+                    ->orWhere(function ($q) {
+                    $q->where('is_variant_product', true)
+                        ->whereHas('variants', function ($variant) {
+                            $variant->where('is_active', true)
+                                ->whereNotNull('variant_value_id')
+                                ->whereHas('inventory', function ($inv) {
+                                    $inv->where('current_stock', '>', 0);
+                                });
+                        });
+                })
+
+                    // Catalogue stock
+                    ->orWhere(function ($q) {
+                    $q->whereHas('articles.lots', function ($lot) {
+                        $lot->where('is_active', true)
+                            ->where('quantity', '>', 0);
+                    });
+                });
+            })
+
+            ->with([
+                'category:id,name',
+                'brand:id,name',
+                'unit:id,name',
+                'type:id,name',
+                'taxType:id,name,rate',
+                'images:id,imageable_id,imageable_type,image_url,created_at',
+
+                'variants' => function ($q) {
+                    $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
+                        ->with([
+                            'value:id,attribute_id,value',
+                            'value.attribute:id,name',
+                            'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level',
+                        ]);
+                },
+
+                'prices' => function ($q) use ($customerTypeId) {
+                    $q->where('customer_type_id', $customerTypeId)
+                        ->whereNotNull('price')
+                        ->where('price', '>', 0)
+                        ->select('id', 'product_id', 'customer_type_id', 'price');
+                },
+
+                'articles' => function ($q) {
+                    $q->where('is_active', true)
+                        ->select('id', 'product_id', 'article_number', 'is_active')
+                        ->with([
+                            'lots' => fn($lq) => $lq->where('is_active', true),
+                            'images:id,imageable_id,imageable_type,image_url,created_at',
+                        ]);
+                },
+            ])
+
             ->select(
                 'id',
                 'name',
@@ -112,28 +169,72 @@ class PosController extends Controller
                 'product_type_id'
             );
 
+        // =============================
+        // Step 4.5: Apply Search Filter
+        // =============================
+        if ($searchQuery) {
+            $productsQuery->where(function ($q) use ($searchQuery) {
+                $q->where('name', 'like', "%{$searchQuery}%")
+                    // Search in category name
+                    ->orWhereHas('category', function ($categoryQuery) use ($searchQuery) {
+                        $categoryQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in brand name
+                    ->orWhereHas('brand', function ($brandQuery) use ($searchQuery) {
+                        $brandQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in unit name
+                    ->orWhereHas('unit', function ($unitQuery) use ($searchQuery) {
+                        $unitQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in product type
+                    ->orWhereHas('type', function ($typeQuery) use ($searchQuery) {
+                        $typeQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variant SKU
+                    ->orWhereHas('variants', function ($variantQuery) use ($searchQuery) {
+                        $variantQuery->where('sku', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variant attribute values
+                    ->orWhereHas('variants.value', function ($valueQuery) use ($searchQuery) {
+                        $valueQuery->where('value', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variant attribute names
+                    ->orWhereHas('variants.value.attribute', function ($attrQuery) use ($searchQuery) {
+                        $attrQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in article numbers (for catalogue products)
+                    ->orWhereHas('articles', function ($articleQuery) use ($searchQuery) {
+                        $articleQuery->where('article_number', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in lot numbers (for catalogue products)
+                    ->orWhereHas('articles.lots', function ($lotQuery) use ($searchQuery) {
+                        $lotQuery->where('lot_number', 'like', "%{$searchQuery}%");
+                    });
+            });
+        }
+
         if ($categoryId) {
             $productsQuery->where('category_id', $categoryId);
         }
 
-        $products = $productsQuery->orderByDesc('id')->get();
-
+        $products = $productsQuery
+            ->orderByDesc('id')
+            ->paginate($perPage);
         // =============================
-        // Step 4: Transform response
+        // Step 5: Transform response (FULL ORIGINAL STRUCTURE)
         // =============================
-        $formatted = $products->map(function ($product) use ($customerTypeId) {
+        $formatted = $products->getCollection()->map(function ($product) use ($customerTypeId) {
 
             $price = optional($product->prices->first())->price ?? 0;
-            if ($price <= 0)
-                return;
-
             $productType = strtolower(optional($product->type)->name);
+
             $baseData = [
                 'product_id' => $product->id,
                 'name' => $product->name,
                 'category' => optional($product->category)->name,
                 'brand' => optional($product->brand)->name,
-                'product_type' => strtolower(optional($product->type)->name),
+                'product_type' => $productType,
                 'is_variant_product' => $product->is_variant_product,
                 'customer_type_id' => (int) $customerTypeId,
                 'price' => (float) $price,
@@ -145,31 +246,34 @@ class PosController extends Controller
                 'has_baseUnit' => !empty($product->base_unit_value),
                 'is_catalogue_product' => false,
             ];
+
             // =============================
-            // Catalogue products          
+            // Catalogue products
             // =============================
             if ($productType === 'catalogue') {
+
                 $baseData['is_catalogue_product'] = true;
-                // Ensure articles is always a collection
+
                 $articles = $product->articles ?? collect();
-                // Compute total stock from all lots
+
                 $totalStock = $articles->flatMap(fn($a) => $a->lots ?? collect())
                     ->sum('quantity');
-                if ($totalStock <= 0)
-                    return;
-                // Latest image from articles
+
                 $latestImage = $articles->flatMap(fn($a) => $a->images ?? collect())
                     ->sortBy('created_at')
                     ->last();
+
                 $baseData['image_url'] = $latestImage
                     ? asset('storage/' . $latestImage->image_url)
                     : null;
+
                 $baseData['current_stock'] = (int) $totalStock;
+
                 $baseData['articles'] = $articles->map(function ($article) {
+
                     $lots = $article->lots ?? collect();
                     $articleStock = $lots->sum('quantity');
-                    if ($articleStock <= 0)
-                        return;
+
                     return [
                         'article_id' => $article->id,
                         'article_number' => $article->article_number,
@@ -186,7 +290,8 @@ class PosController extends Controller
                             ->values()
                             ->all(),
                     ];
-                })->filter()->values();
+                })->values();
+
                 return $baseData;
             }
 
@@ -194,26 +299,28 @@ class PosController extends Controller
             // Non-variant product
             // =============================
             if (!$product->is_variant_product) {
+
                 $variant = $product->variants->first();
                 $inventory = $variant?->inventory;
-                if (!$inventory || $inventory->current_stock <= 0)
-                    return;
                 $primary = $product->images->sortBy('created_at')->last();
                 $baseData['image_url'] = $primary
                     ? asset('storage/' . $primary->image_url)
                     : null;
-                $baseData['current_stock'] = (int) $inventory->current_stock;
+
+                $baseData['current_stock'] = (int) ($inventory?->current_stock ?? 0);
+
                 $baseData['variants'] = [
                     [
-                        'variant_id' => $variant->id,
+                        'variant_id' => $variant?->id,
                         'attribute' => null,
                         'value' => 'Default',
-                        'sku' => $variant->sku,
-                        'current_stock' => (int) $inventory->current_stock,
+                        'sku' => $variant?->sku,
+                        'current_stock' => (int) ($inventory?->current_stock ?? 0),
                     ]
                 ];
                 return $baseData;
             }
+
             // =============================
             // Variant products
             // =============================
@@ -232,23 +339,34 @@ class PosController extends Controller
                     'current_stock' => (int) ($variant->inventory?->current_stock ?? 0),
                 ])
                 ->values();
-            if ($inStockVariants->isEmpty())
-                return null;
             $primary = $product->images->sortBy('created_at')->last();
             $baseData['image_url'] = $primary
                 ? asset('storage/' . $primary->image_url)
                 : null;
-            $baseData['variants'] = $inStockVariants;
-            return $baseData;
-        })->filter()->values();
 
+            $baseData['variants'] = $inStockVariants;
+
+            return $baseData;
+        });
+        $products->setCollection($formatted);
         // =============================
-        // Step 5: Response
+        // Final Response
         // =============================
         return response()->json([
             'success' => true,
             'message' => 'Products fetched successfully',
-            'data' => $formatted,
+            'data' => $products->items(),
+            'pagination' => [
+                'current_page' => $products->currentPage(),
+                'per_page' => $products->perPage(),
+                'total' => $products->total(),
+                'last_page' => $products->lastPage(),
+                'has_more' => $products->hasMorePages(),
+                'next_page' => $products->hasMorePages()
+                    ? $products->currentPage() + 1
+                    : null,
+            ],
+            'search_query' => $searchQuery, // Optional: include search term in response
         ]);
     }
 

@@ -2251,8 +2251,20 @@ namespace App\Models {
     /**
      * App\Models\CatalogueProductAttribute
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property string $attributable_type
+     * @property mixed $attributable_id
+     * @property mixed $product_id
+     * @property int $id
      * @property-read \App\Models\Product $product
      * @property-read \App\Models\CatalogueProductAttribute $attributable
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereProductId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereAttributableId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereAttributableType($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<CatalogueProductAttribute>|CatalogueProductAttribute query()
