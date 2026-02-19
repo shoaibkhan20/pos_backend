@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Customers\CustomerTypeController;
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Expenses\ExpenseController;
 use App\Http\Controllers\Expenses\ExpenseTypeController;
 use App\Http\Controllers\Ledger\CustomerLedgerController;
@@ -40,6 +41,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
     });
+
+    // Dashboard Statistics
+    Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
 
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/users', [UserController::class, 'register']);
