@@ -40,7 +40,14 @@ class ProductController extends Controller
         $limit = $limit > 0 ? $limit : 10;
         $limit = min($limit, 100);
 
+        // Get all filter parameters
         $searchQuery = $request->query('search');
+        $categoryFilter = $request->query('category');
+        $productTypeFilter = $request->query('product_type');
+        $colorFilter = $request->query('color');
+        $shapeFilter = $request->query('shape');
+        $brandFilter = $request->query('brand');
+        $supplierFilter = $request->query('supplier');
 
         $query = Product::with([
             'brand:id,name',
@@ -56,6 +63,8 @@ class ProductController extends Controller
             'prices.customerType:id,name,discount_rate',
             'articles.activeLots',
             'articles.primaryImage',
+            'colors:name',
+            'shapes:name',
         ])
             ->select([
                 'id',
@@ -74,7 +83,10 @@ class ProductController extends Controller
                 'base_unit_name',
                 'base_unit_value',
             ]);
-        // Apply search filters
+
+        // =============================
+        // Apply General Search Filter
+        // =============================
         if ($searchQuery) {
             $query->where(function ($q) use ($searchQuery) {
                 $q->where('name', 'like', "%{$searchQuery}%")
@@ -118,7 +130,61 @@ class ProductController extends Controller
                     // Search in variant attribute names
                     ->orWhereHas('variants.value.attribute', function ($attrQuery) use ($searchQuery) {
                         $attrQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in colors
+                    ->orWhereHas('colors', function ($colorQuery) use ($searchQuery) {
+                        $colorQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in shapes
+                    ->orWhereHas('shapes', function ($shapeQuery) use ($searchQuery) {
+                        $shapeQuery->where('name', 'like', "%{$searchQuery}%");
                     });
+            });
+        }
+
+        // =============================
+        // Apply Specific Filters
+        // =============================
+
+        // Filter by Category
+        if ($categoryFilter) {
+            $query->whereHas('category', function ($categoryQuery) use ($categoryFilter) {
+                $categoryQuery->where('name', 'like', "%{$categoryFilter}%");
+            });
+        }
+
+        // Filter by Product Type
+        if ($productTypeFilter) {
+            $query->whereHas('type', function ($typeQuery) use ($productTypeFilter) {
+                $typeQuery->where('name', 'like', "%{$productTypeFilter}%");
+            });
+        }
+
+        // Filter by Color
+        if ($colorFilter) {
+            $query->whereHas('colors', function ($colorQuery) use ($colorFilter) {
+                $colorQuery->where('name', 'like', "%{$colorFilter}%");
+            });
+        }
+
+        // Filter by Shape
+        if ($shapeFilter) {
+            $query->whereHas('shapes', function ($shapeQuery) use ($shapeFilter) {
+                $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
+            });
+        }
+
+        // Filter by Brand
+        if ($brandFilter) {
+            $query->whereHas('brand', function ($brandQuery) use ($brandFilter) {
+                $brandQuery->where('name', 'like', "%{$brandFilter}%");
+            });
+        }
+
+        // Filter by Supplier
+        if ($supplierFilter) {
+            $query->whereHas('supplier', function ($supplierQuery) use ($supplierFilter) {
+                $supplierQuery->where('name', 'like', "%{$supplierFilter}%");
             });
         }
 
@@ -144,6 +210,8 @@ class ProductController extends Controller
                 'type' => optional($product->type)->name,
                 'tax_type' => optional($product->taxType)->name,
                 'tax_rate' => optional($product->taxType)->rate,
+                'shape' => optional($product->shapes->first())->name,
+                'color' => optional($product->colors->first())->name,
             ];
 
             $data['prices'] = $product->prices->map(fn($price) => [
@@ -259,7 +327,15 @@ class ProductController extends Controller
                     ? $paginator->currentPage() + 1
                     : null,
             ],
-            // 'search_query' => $searchQuery, // Optional: include search term in response
+            'applied_filters' => [
+                'search' => $searchQuery,
+                'category' => $categoryFilter,
+                'product_type' => $productTypeFilter,
+                'color' => $colorFilter,
+                'shape' => $shapeFilter,
+                'brand' => $brandFilter,
+                'supplier' => $supplierFilter,
+            ],
             'errors' => null,
         ], 200);
     }
