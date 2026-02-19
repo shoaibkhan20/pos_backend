@@ -106,6 +106,13 @@ class CatalogueColorController extends Controller
             ], Response::HTTP_NOT_FOUND);
         }
 
+        if ($color->products()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Catalogue color already in use'
+            ], Response::HTTP_CONFLICT);
+        }
+
         $color->delete();
 
         return response()->json([
@@ -113,4 +120,5 @@ class CatalogueColorController extends Controller
             'message' => 'Catalogue color deleted successfully'
         ], Response::HTTP_OK);
     }
+
 }

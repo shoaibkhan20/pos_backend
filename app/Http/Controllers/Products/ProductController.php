@@ -39,7 +39,10 @@ class ProductController extends Controller
         $limit = (int) $request->query('limit', 10);
         $limit = $limit > 0 ? $limit : 10;
         $limit = min($limit, 100);
-        $paginator = Product::with([
+
+        $searchQuery = $request->query('search');
+
+        $query = Product::with([
             'brand:id,name',
             'category:id,name',
             'unit:id,name,abbreviation',
@@ -70,9 +73,56 @@ class ProductController extends Controller
                 'barcode',
                 'base_unit_name',
                 'base_unit_value',
-            ])
-            ->latest()
-            ->paginate($limit);
+            ]);
+        // Apply search filters
+        if ($searchQuery) {
+            $query->where(function ($q) use ($searchQuery) {
+                $q->where('name', 'like', "%{$searchQuery}%")
+                    ->orWhere('sku_prefix', 'like', "%{$searchQuery}%")
+                    ->orWhere('barcode', 'like', "%{$searchQuery}%")
+                    ->orWhere('description', 'like', "%{$searchQuery}%")
+                    ->orWhere('base_unit_name', 'like', "%{$searchQuery}%")
+                    // Search in brand
+                    ->orWhereHas('brand', function ($brandQuery) use ($searchQuery) {
+                        $brandQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in category
+                    ->orWhereHas('category', function ($categoryQuery) use ($searchQuery) {
+                        $categoryQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in supplier
+                    ->orWhereHas('supplier', function ($supplierQuery) use ($searchQuery) {
+                        $supplierQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in unit
+                    ->orWhereHas('unit', function ($unitQuery) use ($searchQuery) {
+                        $unitQuery->where('name', 'like', "%{$searchQuery}%")
+                            ->orWhere('abbreviation', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in type
+                    ->orWhereHas('type', function ($typeQuery) use ($searchQuery) {
+                        $typeQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in tax type
+                    ->orWhereHas('taxType', function ($taxQuery) use ($searchQuery) {
+                        $taxQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variants SKU
+                    ->orWhereHas('variants', function ($variantQuery) use ($searchQuery) {
+                        $variantQuery->where('sku', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variant attribute values
+                    ->orWhereHas('variants.value', function ($valueQuery) use ($searchQuery) {
+                        $valueQuery->where('value', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in variant attribute names
+                    ->orWhereHas('variants.value.attribute', function ($attrQuery) use ($searchQuery) {
+                        $attrQuery->where('name', 'like', "%{$searchQuery}%");
+                    });
+            });
+        }
+
+        $paginator = $query->latest()->paginate($limit);
 
         $products = $paginator->getCollection()->map(function ($product) {
             $data = [
@@ -192,7 +242,6 @@ class ProductController extends Controller
                     ];
                 }
             }
-
             return $data;
         });
 
@@ -209,13 +258,11 @@ class ProductController extends Controller
                 'next_page' => $paginator->hasMorePages()
                     ? $paginator->currentPage() + 1
                     : null,
-
             ],
+            // 'search_query' => $searchQuery, // Optional: include search term in response
             'errors' => null,
         ], 200);
     }
-
-
     /**
      * Show the form for creating a new resource.
      */
@@ -1028,6 +1075,8 @@ class ProductController extends Controller
                         'lots' => fn($lq) => $lq->where('is_active', true),
                     ]);
             },
+            'colors:name',
+            'shapes:name',
             // 🔹 Variants
             'variants' => function ($q) {
                 $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
@@ -1099,7 +1148,10 @@ class ProductController extends Controller
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
+            'shape' => optional($product->shapes->first())->name, // first shape only
+            'color' => optional($product->colors->first())->name, // first color only
         ];
+
         // =====================================================
         // 🔹 Prices (unchanged)
         // =====================================================
@@ -1143,7 +1195,6 @@ class ProductController extends Controller
                 ? asset('storage/' . $primary->image_url)
                 : null;
         }
-
         // =====================================================
         // ✅ Variants / Catalogue switch
         // =====================================================
@@ -1171,9 +1222,16 @@ class ProductController extends Controller
                     'current_stock' => $article->lots->sum('quantity'),
                     'image' => optional(
                         $article->images->first(),
-                        fn($img) =>
-                        asset('storage/' . $img->image_url)
+                        fn($img) => asset('storage/' . $img->image_url)
                     ),
+                    'lots' => $article->lots->map(function ($lot) {
+                        return [
+                            'lot_number' => $lot->lot_number,
+                            'quantity' => $lot->quantity,
+                            'warehouse_location' => $lot->warehouse_location,
+                            'rack_number' => $lot->rack_number,
+                        ];
+                    }),
                 ];
             });
         }
