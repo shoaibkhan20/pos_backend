@@ -17,7 +17,6 @@ class CustomerLedgerController extends Controller
             'sales.items.itemable',
             'sales.items.returns',
         ])->find($customerId);
-
         if (!$customer) {
             return response()->json([
                 'success' => false,
@@ -26,38 +25,33 @@ class CustomerLedgerController extends Controller
                 'errors' => ['customer' => 'Invalid customer ID'],
             ], 404);
         }
-
         $totalReceived = 0.0;
         $totalInvoicesAmount = 0.0;
-
-        $ledger = $customer->sales?->map(function ($sale) use (&$totalReceived, &$totalInvoicesAmount) {
-
+        $totalReturned = 0.0;
+        $ledger = $customer->sales?->map(function ($sale) use (&$totalReceived, &$totalInvoicesAmount, &$totalReturned) {
             /* ===============================
-             | Financials
+             | Financials                    
              =============================== */
             $paymentsTotal = (float) ($sale->payments?->sum('amount') ?? 0);
             $invoiceTotal = (float) $sale->grand_total;
             $balance = $invoiceTotal - $paymentsTotal;
-
+            $totalReturned += (float) ($sale->returns?->sum('total_amount') ?? 0);
             $totalInvoicesAmount += $invoiceTotal;
             $totalReceived += $paymentsTotal;
-
             /* ===============================
-             | Items (Polymorphic – Correct Usage)
+            | Items (Polymorphic – Correct Usage)
              =============================== */
             $items = $sale->items?->map(function ($item) {
-
                 $returnedQty = (int) ($item->returns?->sum('quantity') ?? 0);
-
                 // ---- Resolve display name via type guards
                 if ($item->isVariant()) {
-                    $productName = $item->variant?->product?->name;
+                    $productName = $item->displayName();
                     $productId = $item->variant?->product_id;
                 } elseif ($item->isBorrowed()) {
-                    $productName = $item->borrowItem?->item_name;
+                    $productName = $item->displayName();
                     $productId = null;
                 } elseif ($item->isCatalogue()) {
-                    $productName = $item->catalogueLot?->article->product->name;
+                    $productName = $item->displayName();
                     $productId = $item->catalogueLot?->article_id;
                 } else {
                     $productName = 'N/A';
@@ -84,22 +78,13 @@ class CustomerLedgerController extends Controller
             $returnsSummary = $sale->items
                     ?->filter(fn($item) => $item->returns?->isNotEmpty())
                 ->map(function ($item) {
-
-                    if ($item->isVariant()) {
-                        $productName = $item->variant?->product?->name;
-                    } elseif ($item->isBorrowed()) {
-                        $productName = $item->borrowItem?->item_name;
-                    } elseif ($item->isCatalogue()) {
-                        $productName = $item->catalogueLot?->article_name;
-                    } else {
-                        $productName = 'N/A';
-                    }
-
+                    $productName = $item->displayName() ?? 'N/A';
                     return [
                         'itemable_type' => class_basename($item->itemable_type),
                         'itemable_id' => $item->itemable_id,
                         'product' => $productName,
                         'returned_quantity' => (int) $item->returns->sum('quantity'),
+                        'amount' => (float) $item->returns?->sum('unit_price'),
                     ];
                 })
                 ->values()
@@ -130,15 +115,15 @@ class CustomerLedgerController extends Controller
                 'ledger' => $ledger,
                 'summary' => [
                     'total_invoices' => $ledger->count(),
-                    'total_received' => $totalReceived,
+                    'total_amount' => $totalInvoicesAmount - $totalReturned,
+                    'total_received' => $totalReceived - $totalReturned,
                     'total_due' => $totalInvoicesAmount - $totalReceived,
+                    'total_returned' => $totalReturned
                 ],
             ],
             'errors' => null,
         ]);
     }
-
-
 
 
 
