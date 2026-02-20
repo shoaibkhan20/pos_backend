@@ -141,6 +141,9 @@ class SupplierLedgerController extends Controller
     {
         $supplier = Supplier::with([
             'account',
+            'purchases' => function ($query) {
+                $query->orderBy('id', 'desc');
+            },
             'purchases.payments',
             'purchases.products.itemable',
             'purchases.products.returns',

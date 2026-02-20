@@ -13,10 +13,14 @@ class CustomerLedgerController extends Controller
     {
         $customer = Customer::with([
             'ledger',
+            'sales' => function ($query) {
+                $query->orderBy('id', 'desc');
+            },
             'sales.payments',
             'sales.items.itemable',
             'sales.items.returns',
         ])->find($customerId);
+
         if (!$customer) {
             return response()->json([
                 'success' => false,
@@ -57,7 +61,6 @@ class CustomerLedgerController extends Controller
                     $productName = 'N/A';
                     $productId = null;
                 }
-
                 return [
                     'id' => $item->id,
                     'itemable_type' => class_basename($item->itemable_type),
