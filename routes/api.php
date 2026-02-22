@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Customers\CustomerController;
+use App\Http\Controllers\Customers\CustomerPaymentsConroller;
 use App\Http\Controllers\Customers\CustomerTypeController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Expenses\ExpenseController;
@@ -69,6 +70,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/customers/{id}', [CustomerController::class, 'show']);
     Route::patch('/customers/{id}', [CustomerController::class, 'update']);
     Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
+
+    // customer paymetns
+    Route::post('/customer/{customerId}/pay-dues',[CustomerPaymentsConroller::class,'payAllDues']);
 
     // Resource route (standard CRUD: index, store, show, update, destroy)
     Route::apiResource('categories', CategoryController::class);
