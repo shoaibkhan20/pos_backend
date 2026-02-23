@@ -35,16 +35,17 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
+Route::post('/forgot-password',             [AuthController::class, 'forgotPassword']);
+Route::post('/forgot-password/verify-otp',  [AuthController::class, 'verifyForgotPasswordOtp']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
-
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
     });
+    Route::post('/reset-password', [AuthController::class, 'resetPassword']);
     // Dashboard Statistics
     Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
-
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/users', [UserController::class, 'register']);
     Route::get('/users', [UserController::class, 'index']);
