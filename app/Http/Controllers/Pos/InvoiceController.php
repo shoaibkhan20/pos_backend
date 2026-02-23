@@ -31,7 +31,7 @@ class InvoiceController extends Controller
                 'sale.items'
             ])
             ->orderByDesc('invoices.id')
-            ->paginate(20);
+            ->get();
 
         // Transform payload into a DTO
         $data = $invoices->map(function ($inv) {
