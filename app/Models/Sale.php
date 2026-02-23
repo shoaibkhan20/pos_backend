@@ -16,7 +16,7 @@ class Sale extends Model
         'status',
     ];
     protected $casts = [
-        'sale_date'=>'date'
+        'sale_date' => 'date'
     ];
 
     public function items()
@@ -27,6 +27,11 @@ class Sale extends Model
     public function payments()
     {
         return $this->hasMany(SalePayment::class);
+    }
+
+    public function paidAmount(): float
+    {
+        return (float) $this->payments()->sum('amount');
     }
     public function customer()
     {
@@ -57,9 +62,10 @@ class Sale extends Model
         return $this->hasMany(CustomerLedgerTransaction::class, 'sale_id');
     }
 
-    public function returns(){
-        return $this->hasMany(PosReturn::class,'sale_id');
+    public function returns()
+    {
+        return $this->hasMany(PosReturn::class, 'sale_id');
     }
 
-    
+
 }

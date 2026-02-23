@@ -33,17 +33,14 @@ class CustomerPaymentsConroller extends Controller
             $ledger = CustomerLedger::firstOrCreate([
                 'customer_id' => $customer->id
             ]);
-
             $ledger->balance -= $paymentAmount; // customer paid
             $ledger->save();
-
             $ledgerTransaction = CustomerLedgerTransaction::create([
                 'customer_id' => $customer->id,
                 'type' => 'credit',
                 'amount' => $paymentAmount,
                 'balance_after' => $ledger->balance,
             ]);
-
             /*
             |--------------------------------------------------------------------------
             | 2️⃣ Allocate Across Sales (FIFO)
@@ -63,7 +60,7 @@ class CustomerPaymentsConroller extends Controller
                 if ($remainingAmount <= 0) {
                     break;
                 }
-                $alreadyPaid = $sale->payments?->sum('amount');
+                $alreadyPaid = $sale->paidAmount();
                 $due = $sale->grand_total - $alreadyPaid;
                 if ($due <= 0) {
                     continue;
@@ -72,7 +69,7 @@ class CustomerPaymentsConroller extends Controller
                 // Create allocation payment record
                 SalePayment::create([
                     'sale_id' => $sale->id,
-                    'payment_method' => $request->payment_method,
+                    'payment_method' => $request->payment_method, 
                     'amount' => $payAmount,
                     'received_by' => auth()->id(),
                     'payment_date' => now(),
