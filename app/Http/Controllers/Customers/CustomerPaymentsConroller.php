@@ -49,15 +49,16 @@ class CustomerPaymentsConroller extends Controller
             | 2️⃣ Allocate Across Sales (FIFO)
             |--------------------------------------------------------------------------
             */
-
             $remainingAmount = $paymentAmount;
             $totalAllocated = 0;
             $sales = Sale::where('customer_id', $customer->id)
                 ->whereIn('status', ['unpaid', 'partial'])
-                ->orderBy('sale_date', 'asc')
+                ->orderBy('sale_date', 'desc')
                 ->with('payments')
-                ->lockForUpdate()
-                ->get();
+                ->get()
+                ->each(function ($sale) {
+                    $sale->lockForUpdate();
+                });
             foreach ($sales as $sale) {
                 if ($remainingAmount <= 0) {
                     break;
@@ -89,11 +90,9 @@ class CustomerPaymentsConroller extends Controller
             | 3️⃣ Optional: Handle Advance
             |--------------------------------------------------------------------------
             */
-
             // If remainingAmount > 0 → this is customer advance
             // Ledger already reduced full payment,
             // so advance is naturally reflected in negative balance.
-
             return response()->json([
                 'message' => 'Payment recorded and allocated successfully',
                 'ledger_transaction_id' => $ledgerTransaction->id,
