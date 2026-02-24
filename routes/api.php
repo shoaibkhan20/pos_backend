@@ -31,6 +31,7 @@ use App\Http\Controllers\Users\RolePermissionController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\Products\CatalogueColorController;
 use App\Http\Controllers\Products\CatalogueShapeController;
+use App\Http\Controllers\Reports\ReportsController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -138,4 +139,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
+
+    // REPORTS
+    Route::get('/reports/stock', [ReportsController::class, 'stockReport']);
+    Route::get('/reports/purchases', [ReportsController::class, 'purchaseReport']);
+    Route::get('/reports/sales', [ReportsController::class, 'salesReport']);
+    Route::get('/reports/expenses', [ReportsController::class, 'expensesReport']);
+    Route::get('/reports/pos-returns', [ReportsController::class, 'posReturnsReport']);
+    Route::get('/reports/purchase-returns', [ReportsController::class, 'purchaseReturnsReport']);
 });
