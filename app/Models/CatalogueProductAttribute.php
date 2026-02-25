@@ -4,10 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-
+use App\Traits\LogsActivity;
 class CatalogueProductAttribute extends Model
 {
-    use HasFactory;
+    use HasFactory,LogsActivity;
     protected $fillable = [
         'product_id',
         'attributable_id',

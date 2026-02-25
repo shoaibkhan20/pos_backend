@@ -4,11 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 
 class PosReturnItem extends Model
 {
-    use HasFactory;
-
+    use HasFactory,LogsActivity;
     protected $table = 'pos_return_items';
     protected $fillable = [
         'return_id',

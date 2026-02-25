@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 
 class Sale extends Model
 {
+    use LogsActivity;
     protected $fillable = [
         'customer_id',
         'user_id',

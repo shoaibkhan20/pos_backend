@@ -4,13 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 
 /**
  * Class TaxType
  */
 class TaxType extends Model
 {
-    use HasFactory;
+    use HasFactory,LogsActivity;
     protected $fillable = ['name', 'rate'];
 
     protected $casts = [

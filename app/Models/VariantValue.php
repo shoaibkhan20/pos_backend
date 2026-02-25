@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 
 /**
  * Class VariantValue
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class VariantValue extends Model
 {
-    use HasFactory;
+    use HasFactory,LogsActivity;
 
     protected $fillable = ['attribute_id', 'value', 'display_order'];
 

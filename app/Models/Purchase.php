@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\LogsActivity;
 
 class Purchase extends Model
 {
+    use LogsActivity;
     protected $fillable = [
         'supplier_id',
         'invoice_no',
