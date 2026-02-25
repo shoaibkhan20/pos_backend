@@ -110,7 +110,7 @@ class ReportsController extends Controller
                                 'name' => "{$product->name}.{$article->article_number}.{$lot->lot_number}",
                                 'sku' => $product->sku_prefix ?? 'N/A', // Catalogue might not use variant SKU
                                 'current_stock' => $lot->quantity,
-                                'last_restocked' => $lot->updated_at?->format('Y-m-d H:i:s'), // Lots don't explicitly track this currently
+                                'last_restocked' => $lot->updated_at?->format('Y-m-d'), // Lots don't explicitly track this currently
                             ]);
                         }
                     }
@@ -122,7 +122,7 @@ class ReportsController extends Controller
                             'name' => "{$product->name} - {$variantInfo}",
                             'sku' => $variant->sku,
                             'current_stock' => $variant->inventory->current_stock ?? 0,
-                            'last_restocked' => $variant->inventory->last_restocked?->format('Y-m-d H:i:s') ?? null,
+                            'last_restocked' => $variant->inventory->last_restocked?->format('Y-m-d') ?? null,
                         ]);
                     }
                 } else {
@@ -131,7 +131,7 @@ class ReportsController extends Controller
                         'name' => $product->name,
                         'sku' => $defaultVariant?->sku ?? $product->sku_prefix,
                         'current_stock' => $defaultVariant?->inventory?->current_stock ?? 0,
-                        'last_restocked' => $defaultVariant?->inventory?->last_restocked?->format('Y-m-d H:i:s'),
+                        'last_restocked' => $defaultVariant?->inventory?->last_restocked?->format('Y-m-d'),
                     ]);
                 }
             }
