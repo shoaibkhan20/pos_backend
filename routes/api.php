@@ -36,8 +36,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
-Route::post('/forgot-password',             [AuthController::class, 'forgotPassword']);
-Route::post('/forgot-password/verify-otp',  [AuthController::class, 'verifyForgotPasswordOtp']);
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/forgot-password/verify-otp', [AuthController::class, 'verifyForgotPasswordOtp']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -52,6 +52,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/users', [UserController::class, 'index']);
     Route::get('/users/{id}', [UserController::class, 'show']);
     Route::patch('/users/{id}', [UserController::class, 'update']);
+    Route::delete('/users/{id}', [UserController::class, 'destroy']);
+    // ✅ Static routes FIRST (before any {id} routes)
+    Route::get('users/trashed', [UserController::class, 'trashedUsers']);
+    Route::post('users/{id}/restore', [UserController::class, 'restore']);
+    Route::delete('users/{id}/force', [UserController::class, 'forceDelete']);
     Route::post('/pin/set', [AuthController::class, 'setPin']);
     Route::post('/pin/login', [AuthController::class, 'loginWithPin']);
     Route::post('/roles', [RolePermissionController::class, 'createRoleWithPermissions']);
@@ -74,7 +79,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
 
     // customer paymetns
-    Route::post('/customer/{customerId}/pay-dues',[CustomerPaymentsConroller::class,'payAllDues']);
+    Route::post('/customer/{customerId}/pay-dues', [CustomerPaymentsConroller::class, 'payAllDues']);
 
     // Resource route (standard CRUD: index, store, show, update, destroy)
     Route::apiResource('categories', CategoryController::class);

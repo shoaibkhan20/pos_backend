@@ -11,9 +11,8 @@ class UserController extends Controller
 {
     public function index()
     {
-
         // ✅ Eager load user's role and that role's permissions
-        $users = User::with('roles.permissions')->orderBy('id','asc')->get();
+        $users = User::with('roles.permissions')->orderBy('id', 'asc')->get();
 
         // ✅ Format data for clean response
         $data = $users->map(function ($user) {
@@ -84,7 +83,7 @@ class UserController extends Controller
     {
         $user = User::with('roles.permissions')->find($id);
 
-        if (! $user) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
                 'message' => 'User not found',
@@ -122,7 +121,7 @@ class UserController extends Controller
     {
         $user = User::find($id);
 
-        if (! $user) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
                 'message' => 'User not found',
@@ -132,9 +131,9 @@ class UserController extends Controller
         }
         $request->validate([
             'name' => 'sometimes|required|string|max:255',
-            'email' => 'sometimes|required|string|email|max:255|unique:users,email,'.$user->id,
-            'mobile' => 'sometimes|required|string|max:20|unique:users,mobile,'.$user->id,
-            'cnic' => 'sometimes|required|string|max:20|unique:users,cnic,'.$user->id,
+            'email' => 'sometimes|required|string|email|max:255|unique:users,email,' . $user->id,
+            'mobile' => 'sometimes|required|string|max:20|unique:users,mobile,' . $user->id,
+            'cnic' => 'sometimes|required|string|max:20|unique:users,cnic,' . $user->id,
             'password' => 'nullable|string|min:6|confirmed',
             'role' => 'sometimes|required|string|exists:roles,name',
         ]);
@@ -170,6 +169,104 @@ class UserController extends Controller
             'success' => true,
             'message' => 'User updated successfully',
             'data' => $data,
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * ✅ Soft delete a user
+     */
+    public function destroy($id)
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not found',
+                'data' => null,
+                'error' => [],
+            ], 404);
+        }
+        $user->delete(); // soft deletes — sets deleted_at timestamp
+        return response()->json([
+            'success' => true,
+            'message' => 'User deleted successfully',
+            'data' => null,
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * ✅ List all soft-deleted users
+     */
+    public function trashedUsers()
+    {
+        $users = User::onlyTrashed()->with('roles.permissions')->orderBy('id', 'asc')->get();
+
+        $data = $users->map(function ($user) {
+            $role = $user->roles->first();
+
+            return [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'mobile' => $user->mobile,
+                'cnic' => $user->cnic,
+                'role' => $role ? $role->name : null,
+                'permissions' => $role ? $role->permissions->pluck('name') : [],
+                'deleted_at' => $user->deleted_at,
+                'created_at' => $user->created_at,
+            ];
+        });
+        return response()->json([
+            'success' => true,
+            'message' => 'Trashed users retrieved successfully',
+            'data' => $data,
+            'error' => null,
+        ], 200);
+    }
+
+    // Restore a soft-deleted user
+    public function restore($id)
+    {
+        $user = User::onlyTrashed()->find($id);
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Deleted user not found',
+                'data' => null,
+                'error' => [],
+            ], 404);
+        }
+
+        $user->restore();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'User restored successfully',
+            'data' => null,
+            'error' => null,
+        ], 200);
+    }
+
+    // Permanently delete a user
+    public function forceDelete($id)
+    {
+        $user = User::withTrashed()->find($id);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not found',
+                'data' => null,
+                'error' => [],
+            ], 404);
+        }
+        $user->forceDelete();
+        return response()->json([
+            'success' => true,
+            'message' => 'User permanently deleted',
+            'data' => null,
             'error' => null,
         ], 200);
     }
