@@ -39,7 +39,7 @@ class ReportsController extends Controller
         if ($request->filled('month')) {
             $parts = explode('-', $request->month);
             $query->whereYear($dateColumn, $parts[0])
-                  ->whereMonth($dateColumn, $parts[1]);
+                ->whereMonth($dateColumn, $parts[1]);
             return; // month filter takes priority over year
         }
 
@@ -97,21 +97,20 @@ class ReportsController extends Controller
             foreach ($products as $product) {
                 $productType = $product->type->name ?? null;
                 $baseData = [
-                    'product_id'   => $product->id,
-                    'category'     => $product->category->name ?? null,
-                    'brand'        => $product->brand->name ?? null,
+                    'product_id' => $product->id,
+                    'category' => $product->category->name ?? null,
+                    'brand' => $product->brand->name ?? null,
                     'product_type' => $productType,
                 ];
-
                 if ($productType === 'Catalogue' && $product->articles->isNotEmpty()) {
                     // For catalogue products, decompose by active lots
                     foreach ($product->articles as $article) {
                         foreach ($article->activeLots as $lot) {
                             $flatProducts[] = array_merge($baseData, [
-                                'name'           => "{$product->name}.{$article->article_number}.{$lot->lot_number}",
-                                'sku'            => $product->sku_prefix ?? 'N/A', // Catalogue might not use variant SKU
-                                'current_stock'  => $lot->quantity,
-                                'last_restocked' => null, // Lots don't explicitly track this currently
+                                'name' => "{$product->name}.{$article->article_number}.{$lot->lot_number}",
+                                'sku' => $product->sku_prefix ?? 'N/A', // Catalogue might not use variant SKU
+                                'current_stock' => $lot->quantity,
+                                'last_restocked' => $lot->updated_at?->format('Y-m-d H:i:s'), // Lots don't explicitly track this currently
                             ]);
                         }
                     }
@@ -120,20 +119,19 @@ class ReportsController extends Controller
                     foreach ($product->variants as $variant) {
                         $variantInfo = $variant->value->value ?? 'Default';
                         $flatProducts[] = array_merge($baseData, [
-                            'name'           => "{$product->name} - {$variantInfo}",
-                            'sku'            => $variant->sku,
-                            'current_stock'  => $variant->inventory->current_stock ?? 0,
-                            'last_restocked' => $variant->inventory->last_restocked ?? null,
+                            'name' => "{$product->name} - {$variantInfo}",
+                            'sku' => $variant->sku,
+                            'current_stock' => $variant->inventory->current_stock ?? 0,
+                            'last_restocked' => $variant->inventory->last_restocked?->format('Y-m-d H:i:s') ?? null,
                         ]);
                     }
                 } else {
-                    // Single product
                     $defaultVariant = $product->variants->first();
                     $flatProducts[] = array_merge($baseData, [
-                        'name'           => $product->name,
-                        'sku'            => $defaultVariant->sku ?? $product->sku_prefix,
-                        'current_stock'  => $defaultVariant->inventory->current_stock ?? 0,
-                        'last_restocked' => $defaultVariant->inventory->last_restocked ?? null,
+                        'name' => $product->name,
+                        'sku' => $defaultVariant?->sku ?? $product->sku_prefix,
+                        'current_stock' => $defaultVariant?->inventory?->current_stock ?? 0,
+                        'last_restocked' => $defaultVariant?->inventory?->last_restocked?->format('Y-m-d H:i:s'),
                     ]);
                 }
             }
@@ -142,8 +140,8 @@ class ReportsController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Stock report generated successfully.',
-            'data'    => $flatProducts,
-            'errors'  => null,
+            'data' => $flatProducts,
+            'errors' => null,
         ]);
     }
 
@@ -166,22 +164,22 @@ class ReportsController extends Controller
 
         $purchases = $query->get()->map(function ($purchase) {
             return [
-                'id'             => $purchase->id,
-                'invoice_no'     => $purchase->invoice_no,
-                'date'           => $purchase->invoice_date?->format('Y-m-d'),
-                'supplier'       => $purchase->supplier->name ?? null,
-                'status'         => $purchase->status,
+                'id' => $purchase->id,
+                'invoice_no' => $purchase->invoice_no,
+                'date' => $purchase->invoice_date?->format('Y-m-d'),
+                'supplier' => $purchase->supplier->name ?? null,
+                'status' => $purchase->status,
                 'payment_status' => $purchase->payment_status,
-                'total_amount'   => $purchase->total_amount,
-                'due_amount'     => $purchase->due_amount,
+                'total_amount' => $purchase->total_amount,
+                'due_amount' => $purchase->due_amount,
             ];
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Purchase report generated successfully.',
-            'data'    => $purchases,
-            'errors'  => null,
+            'data' => $purchases,
+            'errors' => null,
         ]);
     }
 
@@ -207,23 +205,23 @@ class ReportsController extends Controller
 
         $sales = $query->get()->map(function ($sale) {
             return [
-                'id'              => $sale->id,
-                'invoice_number'  => $sale->invoice->invoice_number ?? null,
-                'sale_date'       => $sale->sale_date?->format('Y-m-d'),
-                'customer'        => $sale->customer->name ?? 'Walk-in',
-                'status'          => $sale->status,
-                'payment_method'  => $sale->payment_method,
-                'total_amount'    => $sale->grand_total,
-                'total_paid'      => $sale->paidAmount(),
-                'due'             => $sale->grand_total - $sale->paidAmount(),
+                'id' => $sale->id,
+                'invoice_number' => $sale->invoice->invoice_number ?? null,
+                'sale_date' => $sale->sale_date?->format('Y-m-d'),
+                'customer' => $sale->customer->name ?? 'Walk-in',
+                'status' => $sale->status,
+                'payment_method' => $sale->payment_method,
+                'total_amount' => $sale->grand_total,
+                'total_paid' => $sale->paidAmount(),
+                'due' => $sale->grand_total - $sale->paidAmount(),
             ];
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Sales report generated successfully.',
-            'data'    => $sales,
-            'errors'  => null,
+            'data' => $sales,
+            'errors' => null,
         ]);
     }
 
@@ -248,26 +246,26 @@ class ReportsController extends Controller
         }
 
         $expenses = $query->get()->map(fn($expense) => [
-            'id'           => $expense->id,
-            'name'         => $expense->name,
-            'type'         => $expense->type->name ?? null,
-            'description'  => $expense->description,
+            'id' => $expense->id,
+            'name' => $expense->name,
+            'type' => $expense->type->name ?? null,
+            'description' => $expense->description,
             'total_amount' => $expense->total_amount,
-            'date'         => $expense->date,
-            'status'       => $expense->status,
+            'date' => $expense->date,
+            'status' => $expense->status,
         ]);
 
         $summary = [
             'total_expenses' => $expenses->sum('total_amount'),
-            'count'          => $expenses->count(),
+            'count' => $expenses->count(),
         ];
 
         return response()->json([
             'success' => true,
             'message' => 'Expenses report generated successfully.',
-            'data'    => $expenses,
+            'data' => $expenses,
             'summary' => $summary,
-            'errors'  => null,
+            'errors' => null,
         ]);
     }
 
@@ -290,22 +288,22 @@ class ReportsController extends Controller
 
         $returns = $query->get()->map(function ($return) {
             return [
-                'id'              => $return->id,
-                'invoice_number'  => $return->sale->invoice->invoice_number ?? null,
-                'customer'        => $return->customer->name ?? 'Walk-in',
-                'total_amount'    => $return->total_amount,
-                'refund_status'   => $return->refund_status,
-                'reason'          => $return->reason,
-                'created_by'      => $return->creator->name ?? null,
-                'date'            => $return->created_at?->format('Y-m-d'),
+                'id' => $return->id,
+                'invoice_number' => $return->sale->invoice->invoice_number ?? null,
+                'customer' => $return->customer->name ?? 'Walk-in',
+                'total_amount' => $return->total_amount,
+                'refund_status' => $return->refund_status,
+                'reason' => $return->reason,
+                'created_by' => $return->creator->name ?? null,
+                'date' => $return->created_at?->format('Y-m-d'),
             ];
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Returns report generated successfully.',
-            'data'    => $returns,
-            'errors'  => null,
+            'data' => $returns,
+            'errors' => null,
         ]);
     }
 
@@ -335,22 +333,22 @@ class ReportsController extends Controller
         $purchaseReturns = $query->get()->map(function ($return) {
             $purchase = $return->purchaseItem->purchase ?? null;
             return [
-                'id'             => $return->id,
-                'invoice_no'     => $purchase->invoice_no ?? null,
-                'date'           => $return->created_at?->format('Y-m-d'),
-                'supplier'       => $purchase->supplier->name ?? null,
-                'product_name'   => $return->purchaseItem ? $return->purchaseItem->displayName() : 'Unknown',
-                'quantity'       => $return->quantity,
-                'reason'         => $return->reason,
-                'remarks'        => $return->remarks,
+                'id' => $return->id,
+                'invoice_no' => $purchase->invoice_no ?? null,
+                'date' => $return->created_at?->format('Y-m-d'),
+                'supplier' => $purchase->supplier->name ?? null,
+                'product_name' => $return->purchaseItem ? $return->purchaseItem->displayName() : 'Unknown',
+                'quantity' => $return->quantity,
+                'reason' => $return->reason,
+                'remarks' => $return->remarks,
             ];
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Purchase Returns report generated successfully.',
-            'data'    => $purchaseReturns,
-            'errors'  => null,
+            'data' => $purchaseReturns,
+            'errors' => null,
         ]);
     }
 }

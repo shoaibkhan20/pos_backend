@@ -22,6 +22,10 @@ class Inventory extends Model
         'last_restocked',
     ];
 
+    protected $casts = [
+        'last_restocked' => 'datetime',
+    ];
+
     /** The variant this inventory record belongs to. */
     public function variant()
     {

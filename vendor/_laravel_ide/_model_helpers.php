@@ -6079,7 +6079,7 @@ namespace App\Models {
      *
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at
-     * @property string|null $last_restocked
+     * @property \Illuminate\Support\Carbon|null $last_restocked
      * @property mixed $reorder_level
      * @property mixed $low_stock_threshold
      * @property mixed $current_stock
