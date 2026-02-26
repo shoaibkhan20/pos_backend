@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItemReturn;
 use App\Models\Sale;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 class ReportsController extends Controller
@@ -349,6 +350,63 @@ class ReportsController extends Controller
             'message' => 'Purchase Returns report generated successfully.',
             'data' => $purchaseReturns,
             'errors' => null,
+        ]);
+    }
+
+    /**
+     * Salesman Report
+     * Aggregates sales per salesman (user who created the sale).
+     *
+     * Filters: date, month, year, from_date, to_date, user_id
+     */
+    public function salesmanReport(Request $request)
+    {
+        $query = Sale::query()
+            ->with(['user:id,name', 'customer', 'invoice'])
+            ->orderByDesc('sale_date');
+
+        $this->applyDateFilters($query, $request, 'sale_date');
+
+        if ($request->filled('user_id')) {
+            $query->where('user_id', $request->user_id);
+        }
+
+        $sales = $query->get();
+
+        // Group sales by salesman
+        $grouped = $sales->groupBy('user_id')->map(function ($salesmanSales) {
+            $salesman = $salesmanSales->first()->user;
+
+            $salesList = $salesmanSales->map(function ($sale) {
+                $paid = $sale->paidAmount();
+                return [
+                    'id'             => $sale->id,
+                    'invoice_number' => $sale->invoice->invoice_number ?? null,
+                    'sale_date'      => $sale->sale_date?->format('Y-m-d'),
+                    'customer'       => $sale->customer->name ?? 'Walk-in',
+                    'status'         => $sale->status,
+                    'payment_method' => $sale->payment_method,
+                    'total_amount'   => (int) $sale->grand_total,
+                    'total_paid'     => $paid,
+                    'due'            => $sale->grand_total - $paid,
+                ];
+            });
+            return [
+                'user_id'       => $salesman->id ?? null,
+                'salesman_name' => $salesman->name ?? 'Unknown',
+                'total_sales'   => $salesList->count(),
+                'total_amount'  => $salesList->sum('total_amount'),
+                'total_paid'    => $salesList->sum('total_paid'),
+                'total_due'     => $salesList->sum('due'),
+                'sales'         => $salesList->values(),
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Salesman report generated successfully.',
+            'data'    => $grouped,
+            'errors'  => null,
         ]);
     }
 }
