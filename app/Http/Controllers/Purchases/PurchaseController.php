@@ -521,7 +521,7 @@ class PurchaseController extends Controller
                 ],
                 'items' => $items,
                 'payments' => $purchase->payments
-                    ->where('type', 'debit')
+                    ->where('type', 'credit')
                     ->map(fn($p) => [
                         'amount' => $p->payment?->amount,
                         'payment_method' => $p->payment?->payment_method,
