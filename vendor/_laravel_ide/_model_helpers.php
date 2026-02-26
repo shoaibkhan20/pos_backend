@@ -11341,6 +11341,7 @@ namespace App\Models {
      * @property-read int|null $ledgerTransactions_count
      * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\PosReturn> $returns
      * @property-read int|null $returns_count
+     * @property-read \App\Models\User $user
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereCustomerId($value)
      * @method static \Illuminate\Database\Eloquent\Builder<Sale>|Sale whereUserId($value)
@@ -15811,7 +15812,7 @@ namespace App\Models {
     /**
      * App\Models\User
      *
-     * @property string|null $deleted_at
+     * @property \Illuminate\Support\Carbon|null $deleted_at
      * @property string|null $pin_set_at
      * @property \Illuminate\Support\Carbon|null $updated_at
      * @property \Illuminate\Support\Carbon|null $created_at

@@ -452,11 +452,9 @@ class PurchaseController extends Controller
         $totalPaid = $purchase->payments
             ->where('type', 'debit')
             ->sum('amount');
-
         $upfrontCredit = $purchase->payments
             ->where('type', 'credit')
             ->sum('amount');
-
         // Map items using PurchaseItem accessors
         $items = $purchase->products->map(function ($p) {
             $name = match (true) {
@@ -470,8 +468,6 @@ class PurchaseController extends Controller
                 ),
                 default => 'Unknown',
             };
-
-
             $variant_id = $p->isVariant() ? $p->itemable->id : null;
             $product_id = match (true) {
                 $p->isVariant() => $p->itemable->product->id ?? null,
@@ -527,11 +523,11 @@ class PurchaseController extends Controller
                 'payments' => $purchase->payments
                     ->where('type', 'debit')
                     ->map(fn($p) => [
-                        'amount' => $p->payment->amount,
-                        'payment_method' => $p->payment->payment_method,
-                        'payment_date' => $p->payment->payment_date,
-                        'notes' => $p->payment->notes,
-                        'receipt_image' => $p->payment->receipt_image,
+                        'amount' => $p->payment?->amount,
+                        'payment_method' => $p->payment?->payment_method,
+                        'payment_date' => $p->payment?->payment_date,
+                        'notes' => $p->payment?->notes,
+                        'receipt_image' => $p->payment?->receipt_image,
                     ])
                     ->values(),
             ],

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\CatalogProductArticleLot;
 use App\Models\Customer;
 use App\Models\CustomerType;
 use App\Models\Expense;
@@ -61,6 +62,7 @@ class DashboardController extends Controller
 
         // Total stock count
         $numberOfStock = Inventory::sum('current_stock');
+        $catalogueStock = CatalogProductArticleLot::where('is_active',true)->sum('quantity');
 
         return [
             'total_purchase' => round($totalPurchase, 2),
@@ -68,7 +70,7 @@ class DashboardController extends Controller
             'purchase_due' => round($purchaseDue, 2),
             'invoice_due' => round($invoiceDue, 2),
             'inventory_value' => round($inventoryValue, 2),
-            'number_of_stock' => (int) $numberOfStock,
+            'number_of_stock' => (int) $numberOfStock + $catalogueStock,
             'currency' => $currency,
         ];
     }
