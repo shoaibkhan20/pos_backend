@@ -38,7 +38,7 @@ class PurchaseController extends Controller
             'supplier:id,name',
             'products.batch:id,batch_number',
             'payments.payment:id,amount,supplier_account_id',
-        ])->orderBy('created_at', 'asc');
+        ]);
         // Filter by date
         if ($request->filled('from_date')) {
             $query->whereDate('invoice_date', '>=', $request->from_date);
@@ -50,7 +50,7 @@ class PurchaseController extends Controller
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->supplier_id);
         }
-        $purchases = $query->latest()->get();
+        $purchases = $query->orderBy('id','desc')->get();
         $data = $purchases->map(function ($purchase) {
             // Calculate upfront payment used
             $usedPayment = $purchase->payments
