@@ -152,7 +152,7 @@ class DashboardController extends Controller
             // Add actual sales data if available
             if (isset($sales[$date])) {
                 foreach ($sales[$date] as $sale) {
-                    $typeName = optional($sale->customer->customerType)->name ?? 'Other';
+                    $typeName = $sale->customer->type->name ?? 'Other';
                     $dayData[$typeName] = ($dayData[$typeName] ?? 0) + round($sale->grand_total, 2);
                 }
             }
