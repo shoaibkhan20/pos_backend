@@ -10,6 +10,7 @@ class SaleItem extends Model
         'sale_id',
         'quantity',
         'unit_price',
+        'cost_price',
         'total_price',
         'tax_rate',
         'tax_amount',

@@ -39,7 +39,6 @@ class ProductController extends Controller
         $limit = (int) $request->query('limit', 10);
         $limit = $limit > 0 ? $limit : 10;
         $limit = min($limit, 100);
-
         // Get all filter parameters
         $searchQuery = $request->query('search');
         $categoryFilter = $request->query('category');
@@ -48,7 +47,6 @@ class ProductController extends Controller
         $shapeFilter = $request->query('shape');
         $brandFilter = $request->query('brand');
         $supplierFilter = $request->query('supplier');
-
         $query = Product::with([
             'brand:id,name',
             'category:id,name',
@@ -60,6 +58,7 @@ class ProductController extends Controller
             'variants.value:id,attribute_id,value',
             'variants.value.attribute:id,name',
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
+            'variants.stockLots:id,itemable_id,itemable_type,cost_price',
             'prices.customerType:id,name,discount_rate',
             'articles.activeLots',
             'articles.primaryImage',
@@ -212,6 +211,7 @@ class ProductController extends Controller
                 'tax_rate' => optional($product->taxType)->rate,
                 'shape' => optional($product->shapes->first())->name,
                 'color' => optional($product->colors->first())->name,
+                // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
 
             $data['prices'] = $product->prices->map(fn($price) => [
@@ -380,6 +380,7 @@ class ProductController extends Controller
             'warehouse_location' => 'nullable|string|max:100',
             'rack_number' => 'nullable|string|max:100',
             'base_price' => 'nullable|numeric|min:0',
+            'purchase_price' => 'required|numeric|min:0',
             'lot_number' => 'nullable|string|max:100',
             // Pricing
             'prices' => 'nullable|array',
@@ -392,6 +393,7 @@ class ProductController extends Controller
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
+            // 'variants.*.purchase_price' => 'nullable|numeric|min:0',
             // Catalog-specific
             'articles' => 'nullable|array',
             'articles.*.article_number' => 'required|string|max:100',
@@ -399,9 +401,11 @@ class ProductController extends Controller
             'articles.*.lots' => 'nullable|array',
             'articles.*.lots.*.lot_number' => 'required|string|max:100',
             'articles.*.lots.*.quantity' => 'required|integer|min:0',
+            // 'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
             'articles.*.lots.*.warehouse_location' => 'nullable|string|max:100',
             'articles.*.lots.*.rack_number' => 'nullable|string|max:100',
             'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
+            'articles.*.lots.*.description' => 'nullable|string|max:255',
             'shape_id' => 'nullable|exists:catalogue_shapes,id',
             'color_id' => 'nullable|exists:catalogue_colors,id',
             // direct product image for single and variable product
@@ -511,6 +515,17 @@ class ProductController extends Controller
                         'sku' => $autoSku,
                         'is_active' => true,
                     ]);
+
+                    if (!empty($v['quantity']) && !empty($validated['purchase_price'])) {
+                        \App\Models\StockLot::create([
+                            'itemable_type' => \App\Models\ProductVariant::class,
+                            'itemable_id' => $variant->id,
+                            'quantity' => $v['quantity'],
+                            'remaining_qty' => $v['quantity'],
+                            'cost_price' => $v['purchase_price'],
+                            'source' => 'Add Product',
+                        ]);
+                    }
                     Inventory::create([
                         'variant_id' => $variant->id,
                         'current_stock' => $v['quantity'] ?? 0,
@@ -574,15 +589,27 @@ class ProductController extends Controller
                         }
                         // ✅ Lots
                         foreach ($articleData['lots'] ?? [] as $lotData) {
-                            CatalogProductArticleLot::create([
+                            $createdLot = CatalogProductArticleLot::create([
                                 'article_id' => $article->id,
                                 'lot_number' => $lotData['lot_number'],
                                 'quantity' => $lotData['quantity'],
                                 'warehouse_location' => $lotData['warehouse_location'] ?? null,
                                 'rack_number' => $lotData['rack_number'] ?? null,
+                                'description' => $lotData['description'] ?? null,
                                 'supplier_id' => $lotData['supplier_id'] ?? $product->supplier_id,
                                 'is_active' => true,
                             ]);
+
+                            if (!empty($lotData['quantity']) && !empty($validated['purchase_price'])) {
+                                \App\Models\StockLot::create([
+                                    'itemable_type' => \App\Models\CatalogProductArticleLot::class,
+                                    'itemable_id' => $createdLot->id,
+                                    'quantity' => $lotData['quantity'],
+                                    'remaining_qty' => $lotData['quantity'],
+                                    'cost_price' => $lotData['purchase_price'],
+                                    'source' => 'Add Product',
+                                ]);
+                            }
                         }
                     }
                 }
@@ -611,6 +638,17 @@ class ProductController extends Controller
                 'is_active' => true,
             ]);
 
+            if (!empty($validated['quantity']) && !empty($validated['purchase_price'])) {
+                \App\Models\StockLot::create([
+                    'itemable_type' => \App\Models\ProductVariant::class,
+                    'itemable_id' => $variant->id,
+                    'quantity' => $validated['quantity'],
+                    'remaining_qty' => $validated['quantity'],
+                    'cost_price' => $validated['purchase_price'],
+                    'source' => 'Add Product',
+                ]);
+            }
+
             Inventory::create([
                 'variant_id' => $variant->id,
                 'current_stock' => $validated['quantity'] ?? 0,
@@ -636,13 +674,10 @@ class ProductController extends Controller
                 'lot_number' => $validated['lot_number'] ?? null,
             ]);
         }
-
         DB::commit();
-
         return $this->formatResponse($product->id, 'Product Created Successfully');
     }
- 
-   public function show($id, $message = null): JsonResponse
+    public function show($id, $message = null): JsonResponse
     {
         $product = Product::with([
             'brand:id,name',
@@ -762,10 +797,11 @@ class ProductController extends Controller
                 'image_url' => asset('storage/' . $img->image_url),
                 'display_order' => 0,
             ]);
-            // Latest article image = primary image
-            $latestImage = $articleImages->last();
-            $data['primary_image'] = $latestImage
-                ? asset('storage/' . $latestImage->image_url)
+            $primary = $product->images
+                ->sortBy('created_at')
+                ->last();
+            $data['primary_image'] = $primary
+                ? asset('storage/' . $primary->image_url)
                 : null;
         } else {
             // Single / Variable products (existing behavior)
@@ -773,11 +809,9 @@ class ProductController extends Controller
                 'image_url' => asset('storage/' . $img->image_url),
                 'display_order' => $img->display_order,
             ]);
-
             $primary = $product->images
                 ->sortBy('created_at')
                 ->last();
-
             $data['primary_image'] = $primary
                 ? asset('storage/' . $primary->image_url)
                 : null;
@@ -813,10 +847,12 @@ class ProductController extends Controller
                     ),
                     'lots' => $article->lots->map(function ($lot) {
                         return [
+                            'lot_id' => $lot->id,
                             'lot_number' => $lot->lot_number,
                             'quantity' => $lot->quantity,
                             'warehouse_location' => $lot->warehouse_location,
                             'rack_number' => $lot->rack_number,
+                            'description' => $lot->description
                         ];
                     }),
                 ];
@@ -867,8 +903,6 @@ class ProductController extends Controller
             'errors' => null,
         ]);
     }
-
-
     /**
      * Show the form for editing the specified resource.
      */
@@ -879,172 +913,56 @@ class ProductController extends Controller
 
     /**
      * Update the specified resource in storage.
+     * Only updates product name, description, and image.
      */
     public function update(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-
         $validated = $request->validate([
-            // Product info only
             'name' => 'sometimes|string|max:255',
-            'sku_prefix' => [
-                'sometimes',
-                'nullable',
-                'string',
-                'max:100',
-                Rule::unique('products', 'sku_prefix')->ignore($product->id),
-            ],
-            'product_type' => 'sometimes|string',
-            'category_id' => 'sometimes|exists:categories,id',
-            'brand_id' => 'sometimes|nullable|exists:brands,id',
-            'unit' => 'sometimes|nullable|string|max:100',
-            'unit_value' => 'sometimes|nullable|string',
-            // ✅ Optional base unit
-            'base_unit_name' => 'sometimes|nullable|string|max:100',
-            'base_unit_value' => 'sometimes|nullable|numeric|min:0.0001',
-
-            'tax_type_id' => 'sometimes|nullable|exists:tax_types,id',
             'description' => 'sometimes|nullable|string',
-            'applicable_tax' => 'sometimes|nullable|numeric|min:0',
-            'is_variant_product' => 'sometimes|boolean',
-            'article_number' => 'sometimes|nullable|string|max:100',
-            'book_number' => 'sometimes|nullable|string|max:100',
-            'barcode' => 'sometimes|nullable|string|max:100',
-            // Pricing
-            'prices' => 'sometimes|nullable|array',
-            'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
-            'prices.*.price' => 'required_with:prices|numeric|min:0',
-            'prices.*.effective_from' => 'sometimes|nullable|date',
-            'prices.*.effective_to' => 'sometimes|nullable|date|after_or_equal:prices.*.effective_from',
-            // Images
-            'images' => 'sometimes|nullable|array',
-            'images.*' => 'sometimes|nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            // Variants
-            'variants' => 'sometimes|array',
-            'variants.*.id' => 'sometimes|nullable|exists:product_variants,id',
-            'variants.*.variant_value_id' => 'required_without:variants.*.id|exists:variant_values,id',
-            'variants.*.is_active' => 'sometimes|boolean',
         ]);
+        Log::info($request);
         DB::beginTransaction();
         /** -----------------------------
-         * ✅ Handle related entities
-         * ----------------------------- */
-        if (!empty($validated['product_type'])) {
-            $type = ProductType::firstOrCreate(
-                ['name' => ucfirst(trim($validated['product_type']))],
-                ['description' => null]
-            );
-            $validated['product_type_id'] = $type->id;
-        }
-        $unit = null;
-        // ✅ Normalize and find/create the main unit (always lowercase)
-        if (!empty($validated['unit'])) {
-            $unitName = strtolower(trim($validated['unit']));
-            $unit = Unit::firstOrCreate(
-                ['name' => $unitName],
-                ['abbreviation' => substr($unitName, 0, 5)]
-            );
-        }
-
-        /** -----------------------------
-         * ✅ Update product itself
+         * ✅ Update product name & description
          * ----------------------------- */
         $product->update([
             'name' => $validated['name'] ?? $product->name,
-            'sku_prefix' => $validated['sku_prefix'] ?? $product->sku_prefix,
-            'product_type_id' => $validated['product_type_id'] ?? $product->product_type_id,
-            'category_id' => $validated['category_id'] ?? $product->category_id,
-            'brand_id' => $validated['brand_id'] ?? $product->brand_id,
-            'unit_id' => $unit->id ?? $product->unit_id,
-            'unit_value' => $validated['unit_value'] ?? $product->unit_value,
-            'base_unit_name' => $validated['base_unit_name'] ?? $product->base_unit_name,
-            'base_unit_value' => $validated['base_unit_value'] ?? $product->base_unit_value,
-            'tax_type_id' => $validated['tax_type_id'] ?? $product->tax_type_id,
             'description' => $validated['description'] ?? $product->description,
-            'applicable_tax' => $validated['applicable_tax'] ?? $product->applicable_tax,
-            'is_variant_product' => $validated['is_variant_product'] ?? $product->is_variant_product,
-            'article_number' => $validated['article_number'] ?? $product->article_number,
-            'book_number' => $validated['book_number'] ?? $product->book_number,
-            'barcode' => $validated['barcode'] ?? $product->barcode,
         ]);
-
-        /** -----------------------------
-         * ✅ Handle Variants (update or add new)
-         * ----------------------------- */
-        if (!empty($validated['variants'])) {
-            foreach ($validated['variants'] as $v) {
-                $variant = null;
-                if (!empty($v['id'])) {
-                    // 🔹 Update existing variant (only name or active state)
-                    $variant = ProductVariant::find($v['id']);
-                    if ($variant) {
-                        $variant->update([
-                            'variant_value_id' => $v['variant_value_id'] ?? $variant->variant_value_id,
-                            'is_active' => $v['is_active'] ?? $variant->is_active,
-                        ]);
-                    }
-                } else {
-                    // 🔹 Create new variant
-                    $variantValue = VariantValue::find($v['variant_value_id']);
-                    $autoSku = strtoupper(($product->sku_prefix ?? 'PRD') . '-' . Str::slug($variantValue->value, '-'));
-                    $variant = ProductVariant::create([
-                        'product_id' => $product->id,
-                        'variant_value_id' => $v['variant_value_id'],
-                        'sku' => $autoSku,
-                        'is_active' => $v['is_active'] ?? true,
-                    ]);
-                }
-            }
-        }
-
-        /** -----------------------------
-         * ✅ Handle prices
-         * ----------------------------- */
-        if (!empty($validated['prices'])) {
-            foreach ($validated['prices'] as $p) {
-                ProductPrice::updateOrCreate(
-                    [
-                        'product_id' => $product->id,
-                        'customer_type_id' => $p['customer_type_id'],
-                    ],
-                    [
-                        'price' => $p['price'],
-                        'effective_from' => $p['effective_from'] ?? null,
-                        'effective_to' => $p['effective_to'] ?? null,
-                    ]
-                );
-            }
-        }
-
-        /** -----------------------------
-         * ✅ Handle images
-         * ----------------------------- */
-        if ($request->hasFile('images')) {
-            foreach ($request->file('images') as $i => $imageFile) {
-                $path = $imageFile->store('products', 'public');
-                // $fullUrl = asset('storage/'.$path);
-                ProductImage::create([
-                    'product_id' => $product->id,
-                    'image_url' => $path,
-                    'display_order' => $i,
-                    'is_primary' => $i === 0,
-                ]);
-            }
-        } elseif (!empty($validated['images'])) {
-            foreach ($validated['images'] as $i => $imagePath) {
-                ProductImage::create([
-                    'product_id' => $product->id,
-                    'image_url' => asset($imagePath),
-                    'display_order' => $i,
-                    'is_primary' => $i === 0,
-                ]);
-            }
-        }
-
         DB::commit();
-        return $this->formatResponse($product->id, 'Product Updated Successfully');
+        return response()->json([
+            'success' => true,
+            'message' => 'Product updated successfully',
+            'data' => $product,
+            'errors' => null,
+        ]);
     }
 
+    /**
+     * Update editable fields of a CatalogProductArticleLot.
+     * Quantity and stock-related fields are intentionally excluded.
+     */
+    public function updateCatalogLot(Request $request, int $lotId)
+    {
+        $validated = $request->validate([
+            'lot_number' => 'sometimes|required|string|max:100',
+            'warehouse_location' => 'nullable|string|max:100',
+            'rack_number' => 'nullable|string|max:100',
+            'description' => 'nullable|string|max:255',
+        ]);
+        $lot = CatalogProductArticleLot::findOrFail($lotId);
+
+        $lot->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Catalogue lot updated successfully',
+            'data' => $lot,
+            'errors' => null,
+        ], 200);
+    }
     /**
      * Remove the specified resource from storage.
      */
@@ -1172,36 +1090,26 @@ class ProductController extends Controller
 
     public function addImage(Request $request, $productId)
     {
-        // ✅ Validate input
-        $validated = $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:4096', // 4MB max
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:4096',
         ]);
-
-        // ✅ Ensure the product exists
         $product = Product::findOrFail($productId);
-
-        // ✅ Store the image in 'public/products'
-        $filename = time() . '_' . $request->file('image')->getClientOriginalName();
-        $path = $request->file('image')->storeAs('products', $filename, 'public');
-
-        // ✅ Save record to DB
-        $image = ProductImage::create([
-            'product_id' => $product->id,
+        $path = $request->file('image')->store('products', 'public');
+        // Mark all existing images as non-primary
+        $product->images()->update(['is_primary' => false]);
+        // Create new primary image
+        $image = $product->images()->create([
             'image_url' => $path,
             'display_order' => 0,
             'is_primary' => true,
         ]);
-
-        // ✅ Return success response
         return response()->json([
             'success' => true,
             'message' => 'Product image added successfully.',
             'data' => [
                 'id' => $image->id,
-                'product_id' => $image->product_id,
                 'image_url' => asset('storage/' . $image->image_url),
                 'is_primary' => $image->is_primary,
-                'display_order' => $image->display_order,
             ],
             'errors' => null,
         ], 201);

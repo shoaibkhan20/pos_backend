@@ -12,6 +12,8 @@ class PurchaseItemReceiving extends Model
     protected $fillable = [
         'purchase_item_id',
         'received_quantity',
+        'purchase_price',
+        'sale_prices',
         'received_at',
         'batch_no',
         'remarks',
@@ -19,6 +21,7 @@ class PurchaseItemReceiving extends Model
 
     protected $casts = [
         'received_at' => 'datetime',
+        'sale_prices' => 'array',
     ];
 
     /*

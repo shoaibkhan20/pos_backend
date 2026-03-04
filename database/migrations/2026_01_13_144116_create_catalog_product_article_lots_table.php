@@ -18,10 +18,8 @@ return new class extends Migration {
                 ->nullable()
                 ->constrained('suppliers')
                 ->nullOnDelete();
-
             $table->string('lot_number')->unique(); // Lot identifier
             $table->integer('quantity')->default(0);
-
             $table->string('warehouse_location')->nullable(); // Storage location or warehouse section
             $table->string('rack_number')->nullable(); // Storage location or warehouse section
             $table->boolean('is_active')->default(true);

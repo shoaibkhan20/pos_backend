@@ -62,7 +62,8 @@ class ReportsController extends Controller
      * Stock Report
      * Shows current stock levels per product with variant breakdown.
      *
-     * Filters: date, month, year, from_date, to_date, category_id, brand_id, search
+     * Filters: date, month, year, from_date, to_date, category_id, brand_id, search,
+     *          color_id, shape_id, min_stock, max_stock
      */
     public function stockReport(Request $request)
     {
@@ -88,10 +89,22 @@ class ReportsController extends Controller
         if ($request->filled('brand_id')) {
             $query->where('brand_id', $request->brand_id);
         }
+        // Catalogue attribute filters (color / shape)
+        if ($request->filled('color_id')) {
+            $query->whereHas('catalogueAttribute', function ($q) use ($request) {
+                $q->where('attributable_type', \App\Models\CatalogueColor::class)
+                  ->where('attributable_id', $request->color_id);
+            });
+        }
+        if ($request->filled('shape_id')) {
+            $query->whereHas('catalogueAttribute', function ($q) use ($request) {
+                $q->where('attributable_type', \App\Models\CatalogueShape::class)
+                  ->where('attributable_id', $request->shape_id);
+            });
+        }
         if ($request->filled('search')) {
             $query->where('name', 'like', '%' . $request->search . '%');
         }
-
         $flatProducts = [];
 
         $query->chunk(200, function ($products) use (&$flatProducts) {
@@ -109,9 +122,9 @@ class ReportsController extends Controller
                         foreach ($article->activeLots as $lot) {
                             $flatProducts[] = array_merge($baseData, [
                                 'name' => "{$product->name}.{$article->article_number}.{$lot->lot_number}",
-                                'sku' => $product->sku_prefix ?? 'N/A', // Catalogue might not use variant SKU
+                                'sku' => $product->sku_prefix ?? 'N/A',
                                 'current_stock' => $lot->quantity,
-                                'last_restocked' => $lot->updated_at?->format('Y-m-d'), // Lots don't explicitly track this currently
+                                'last_restocked' => $lot->updated_at?->format('Y-m-d'),
                             ]);
                         }
                     }
@@ -137,6 +150,22 @@ class ReportsController extends Controller
                 }
             }
         });
+
+        // Stock quantity filters (applied on flattened results)
+        $minStock = $request->input('min_stock');
+        $maxStock = $request->input('max_stock');
+        if ($minStock !== null || $maxStock !== null) {
+            $flatProducts = array_values(array_filter($flatProducts, function ($item) use ($minStock, $maxStock) {
+                $stock = $item['current_stock'] ?? 0;
+                if ($minStock !== null && $stock < (float) $minStock) {
+                    return false;
+                }
+                if ($maxStock !== null && $stock > (float) $maxStock) {
+                    return false;
+                }
+                return true;
+            }));
+        }
 
         return response()->json([
             'success' => true,
@@ -186,14 +215,14 @@ class ReportsController extends Controller
 
     /**
      * Sales Report
-     * Lists sales with customer and invoice info.
+     * Lists sales with customer, invoice, cost and profit info.
      *
      * Filters: date, month, year, from_date, to_date, customer_id, status
      */
     public function salesReport(Request $request)
     {
         $query = Sale::query()
-            ->with(['customer', 'invoice'])
+            ->with(['customer', 'invoice', 'items', 'payments'])
             ->orderByDesc('sale_date');
 
         $this->applyDateFilters($query, $request, 'sale_date');
@@ -203,8 +232,12 @@ class ReportsController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-
         $sales = $query->get()->map(function ($sale) {
+            $totalPaid = (float) $sale->payments->sum('amount');
+            $saleCost = (float) $sale->items->sum(fn($item) => ($item->cost_price ?? 0) * $item->quantity);
+            $totalAmount = (float) $sale->grand_total;
+            $profit = $totalAmount - $saleCost;
+
             return [
                 'id' => $sale->id,
                 'invoice_number' => $sale->invoice->invoice_number ?? null,
@@ -212,16 +245,27 @@ class ReportsController extends Controller
                 'customer' => $sale->customer->name ?? 'Walk-in',
                 'status' => $sale->status,
                 'payment_method' => $sale->payment_method,
-                'total_amount' => $sale->grand_total,
-                'total_paid' => $sale->paidAmount(),
-                'due' => $sale->grand_total - $sale->paidAmount(),
+                'total_amount' => $totalAmount,
+                'sale_cost' => $saleCost,
+                'total_paid' => $totalPaid,
+                'due' => $totalAmount - $totalPaid,
             ];
         });
+
+        $summary = [
+            'total_sales' => $sales->count(),
+            'total_amount' => $sales->sum('total_amount'),
+            'total_cost' => $sales->sum('sale_cost'),
+            'total_profit' => $sales->sum('profit'),
+            'total_received' => $sales->sum('total_paid'),
+            'total_due' => $sales->sum('due'),
+        ];
 
         return response()->json([
             'success' => true,
             'message' => 'Sales report generated successfully.',
             'data' => $sales,
+            'summary' => $summary,
             'errors' => null,
         ]);
     }
@@ -355,57 +399,47 @@ class ReportsController extends Controller
 
     /**
      * Salesman Report
-     * Aggregates sales per salesman (user who created the sale).
+     * Generates sales report for a specific salesman by ID.
      *
-     * Filters: date, month, year, from_date, to_date, user_id
+     * Filters: date, month, year, from_date, to_date
      */
-    public function salesmanReport(Request $request)
+    public function salesmanReport(Request $request, $id)
     {
+        $salesman = User::findOrFail($id);
         $query = Sale::query()
-            ->with(['user:id,name', 'customer', 'invoice'])
+            ->with(['customer', 'invoice'])
+            ->where('user_id', $id)
             ->orderByDesc('sale_date');
-
         $this->applyDateFilters($query, $request, 'sale_date');
-
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->user_id);
-        }
-
-        $sales = $query->get();
-
-        // Group sales by salesman
-        $grouped = $sales->groupBy('user_id')->map(function ($salesmanSales) {
-            $salesman = $salesmanSales->first()->user;
-
-            $salesList = $salesmanSales->map(function ($sale) {
-                $paid = $sale->paidAmount();
-                return [
-                    'id'             => $sale->id,
-                    'invoice_number' => $sale->invoice->invoice_number ?? null,
-                    'sale_date'      => $sale->sale_date?->format('Y-m-d'),
-                    'customer'       => $sale->customer->name ?? 'Walk-in',
-                    'status'         => $sale->status,
-                    'payment_method' => $sale->payment_method,
-                    'total_amount'   => (int) $sale->grand_total,
-                    'total_paid'     => $paid,
-                    'due'            => $sale->grand_total - $paid,
-                ];
-            });
+        $salesList = $query->get()->map(function ($sale) {
+            $paid = $sale->paidAmount();
             return [
-                'user_id'       => $salesman->id ?? null,
-                'salesman_name' => $salesman->name ?? 'Unknown',
-                'total_sales'   => $salesList->count(),
-                'total_amount'  => $salesList->sum('total_amount'),
-                'total_paid'    => $salesList->sum('total_paid'),
-                'total_due'     => $salesList->sum('due'),
-                'sales'         => $salesList->values(),
+                'id'             => $sale->id,
+                'invoice_number' => $sale->invoice->invoice_number ?? null,
+                'sale_date'      => $sale->sale_date?->format('Y-m-d'),
+                'customer'       => $sale->customer->name ?? 'Walk-in',
+                'status'         => $sale->status,
+                'payment_method' => $sale->payment_method,
+                'total_amount'   => (int) $sale->grand_total,
+                'total_paid'     => $paid,
+                'due'            => $sale->grand_total - $paid,
             ];
-        })->values();
+        });
+
+        $data = [
+            'user_id'       => $salesman->id,
+            'salesman_name' => $salesman->name,
+            'total_sales'   => $salesList->count(),
+            'total_amount'  => $salesList->sum('total_amount'),
+            'total_paid'    => $salesList->sum('total_paid'),
+            'total_due'     => $salesList->sum('due'),
+            'sales'         => $salesList->values(),
+        ];
 
         return response()->json([
             'success' => true,
             'message' => 'Salesman report generated successfully.',
-            'data'    => $grouped,
+            'data'    => $data,
             'errors'  => null,
         ]);
     }

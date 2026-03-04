@@ -15,6 +15,7 @@ class CatalogProductArticleLot extends Model
         'quantity',
         'warehouse_location',
         'rack_number',
+        'description',
         'supplier_id',
         'is_active',
     ];
@@ -30,6 +31,17 @@ class CatalogProductArticleLot extends Model
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /** Stock lots where this catalog lot is the itemable. */
+    public function stockLots()
+    {
+        return $this->morphMany(StockLot::class, 'itemable');
+    }
+    /** Stock lots with remaining quantity > 0. */
+    public function activeStockLots()
+    {
+        return $this->morphMany(StockLot::class, 'itemable')->where('remaining_qty', '>', 0);
     }
 
 }

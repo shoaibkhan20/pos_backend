@@ -15,8 +15,6 @@ class PurchaseItem extends Model
         'batch_id',
         'quantity',
         'received_quantity',
-        'purchase_price',
-        'sale_price',
         'tax_percent',
         'status',
     ];

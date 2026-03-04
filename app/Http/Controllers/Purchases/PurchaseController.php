@@ -230,13 +230,10 @@ class PurchaseController extends Controller
             'items.*.article_id' => 'nullable|exists:catalog_product_articles,id',
             'items.*.lot_number' => 'nullable|string|max:255',
             'items.*.quantity' => 'required|integer|min:1',
-            'items.*.purchase_price' => 'nullable|numeric|min:0',
-            'items.*.sale_price' => 'nullable|numeric|min:0',
             'items.*.tax_percent' => 'nullable|numeric|min:0',
             'items.*.batch_number' => 'nullable|string|max:100',
             'items.*.warehouse_location' => 'nullable|string|max:255',
             'items.*.rack_number' => 'nullable|string|max:255',
-            'items.*.base_price' => 'nullable|numeric',
             'items.*.manufacture_date' => 'nullable|date',
             'items.*.expiry_date' => 'nullable|date',
             'items.*.received_date' => 'nullable|date',
@@ -303,8 +300,6 @@ class PurchaseController extends Controller
                         'itemable_type' => CatalogProductArticleLot::class,
                         'quantity' => $qty,
                         'received_quantity' => 0,
-                        'purchase_price' => $unitPrice,
-                        'sale_price' => $item['sale_price'] ?? 0,
                         'tax_percent' => $item['tax_percent'] ?? 0,
                         'status' => $item['status'] ?? $purchase->status,
                     ]);
@@ -330,18 +325,9 @@ class PurchaseController extends Controller
                     'batch_id' => null,
                     'quantity' => $qty,
                     'received_quantity' => 0,
-                    'purchase_price' => $unitPrice ?? 0,
-                    'sale_price' => $item['sale_price'] ?? 0,
                     'tax_percent' => $item['tax_percent'] ?? 0,
                     'status' => $item['status'] ?? $purchase->status,
                 ]);
-                // StockMovement::create([
-                //     'variant_id' => $variantId,
-                //     'movement_type' => 'in',
-                //     'quantity' => $qty,
-                //     'reference_type' => ProductBatch::class,
-                //     'reference_id' => $batch->id,
-                // ]);
                 $totalAmount += ($qty * $unitPrice);
             }
             // Update total amount
@@ -431,7 +417,6 @@ class PurchaseController extends Controller
             ], 201);
         } catch (\Throwable $e) {
             DB::rollBack();
-
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create purchase.',
@@ -475,7 +460,6 @@ class PurchaseController extends Controller
                 $p->isCatalogueLot() => $p->itemable->article->product_id ?? null,
                 default => null,
             };
-
             return [
                 'purchase_item_id' => $p->id,
                 'type' => class_basename($p->itemable_type),
@@ -485,8 +469,6 @@ class PurchaseController extends Controller
                 'quantity' => $p->quantity,
                 'received_quantity' => $p->totalReceivedQuantity(),
                 'returns_quantity' => $p->totalReturnsQuantity(),
-                'purchase_price' => $p->purchase_price,
-                'sale_price' => $p->sale_price,
                 'tax_percent' => $p->tax_percent,
                 'status' => $p->status,
                 'batch' => $p->batch ? [
@@ -543,7 +525,9 @@ class PurchaseController extends Controller
             'purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'received_quantity' => ['required', 'integer', 'min:1'],
             'purchase_price' => ['nullable', 'numeric', 'min:0'],
-            'sale_price' => ['nullable', 'numeric', 'min:0'],
+            'sale_prices' => ['nullable', 'array'],
+            'sale_prices.*.customer_type_id' => ['required_with:sale_prices', 'exists:customer_types,id'],
+            'sale_prices.*.price' => ['required_with:sale_prices', 'numeric', 'min:0'],
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
             'batch_no' => ['nullable', 'string'],
@@ -566,26 +550,51 @@ class PurchaseController extends Controller
                 ]);
             }
 
+            $stockQty = min($validated['received_quantity'], $availableToReceive);
+
             // Create receiving record
             $receiving = PurchaseItemReceiving::create([
                 'purchase_item_id' => $purchaseItem->id,
-                'received_quantity' => $validated['received_quantity'],
+                'received_quantity' => $stockQty,
+                'purchase_price' => $validated['purchase_price'] ?? 0,
+                'sale_prices' => $validated['sale_prices'] ?? null,
                 'received_at' => $receivedAt,
                 'batch_no' => $validated['batch_no'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ]);
 
-            // Update PurchaseItem prices if unset
-            $purchaseItem->update([
-                'purchase_price' => ($purchaseItem->purchase_price <= 0 && isset($validated['purchase_price']))
-                    ? $validated['purchase_price']
-                    : $purchaseItem->purchase_price,
-                'sale_price' => ($purchaseItem->sale_price <= 0 && isset($validated['sale_price']))
-                    ? $validated['sale_price']
-                    : $purchaseItem->sale_price,
-            ]);
+            // Create independent StockLot for calculating profit/FIFO
+            if (!empty($validated['purchase_price'])) {
+                \App\Models\StockLot::create([
+                    'itemable_type' => $purchaseItem->itemable_type,
+                    'itemable_id'   => $purchaseItem->itemable_id,
+                    'quantity'      => $stockQty,
+                    'remaining_qty' => $stockQty,
+                    'cost_price'    => $validated['purchase_price'],
+                    'source'        => 'Purchase Receiving',
+                ]);
+            }
 
-            $stockQty = min($validated['received_quantity'], $availableToReceive);
+            // Auto-update Product Sale Prices based on receiving input
+            if (!empty($validated['sale_prices'])) {
+                $productId = null;
+                if ($purchaseItem->isVariant()) {
+                    $productId = $purchaseItem->itemable->product_id;
+                } elseif ($purchaseItem->isProduct()) {
+                    $productId = $purchaseItem->itemable_id;
+                } elseif ($purchaseItem->isCatalogueLot()) {
+                    $productId = $purchaseItem->itemable->article->product_id;
+                }
+
+                if ($productId) {
+                    foreach ($validated['sale_prices'] as $sp) {
+                        \App\Models\ProductPrice::updateOrCreate(
+                            ['product_id' => $productId, 'customer_type_id' => $sp['customer_type_id']],
+                            ['price' => $sp['price']]
+                        );
+                    }
+                }
+            }
             // Handle stock movement
             if ($purchaseItem->isVariant()) {
                 StockMovement::create([
@@ -615,7 +624,7 @@ class PurchaseController extends Controller
             }
 
             // Update purchase totals
-            $receivedAmount = $stockQty * $purchaseItem->purchase_price;
+            $receivedAmount = $stockQty * ($validated['purchase_price'] ?? 0);
             $purchase->increment('total_amount', $receivedAmount);
             $purchase->increment('due_amount', $receivedAmount);
         });

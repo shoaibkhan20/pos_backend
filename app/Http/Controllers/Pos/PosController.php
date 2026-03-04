@@ -1,7 +1,6 @@
 <?php
 
 namespace App\Http\Controllers\Pos;
-
 use App\Http\Controllers\Controller;
 use App\Models\BorrowItem;
 use App\Models\CatalogProductArticleLot;
@@ -436,6 +435,7 @@ class PosController extends Controller
                         'itemable_type' => BorrowItem::class,
                         'quantity' => $qty,
                         'unit_price' => $price,
+                        'cost_price' => 0,
                         'tax_rate' => $item['tax_rate'] ?? 0,
                         'tax_amount' => $itemTaxAmount,
                         'total_price' => $itemTotal,
@@ -457,12 +457,33 @@ class PosController extends Controller
 
                     $lot->decrement('quantity', $qty);
 
+                    $stockLots = \App\Models\StockLot::where('itemable_type', CatalogProductArticleLot::class)
+                        ->where('itemable_id', $lot->id)
+                        ->where('remaining_qty', '>', 0)
+                        ->orderBy('created_at', 'asc')
+                        ->lockForUpdate()
+                        ->get();
+
+                    $remainingToFulfill = $qty;
+                    $totalCost = 0;
+
+                    foreach ($stockLots as $sLot) {
+                        $take = min($remainingToFulfill, $sLot->remaining_qty);
+                        $totalCost += ($take * $sLot->cost_price);
+                        $sLot->decrement('remaining_qty', $take);
+                        $remainingToFulfill -= $take;
+                        if ($remainingToFulfill <= 0) break;
+                    }
+
+                    $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
+
                     SaleItem::create([
                         'sale_id' => $sale->id,
                         'itemable_id' => $lot->id,
                         'itemable_type' => CatalogProductArticleLot::class,
                         'quantity' => $qty,
                         'unit_price' => $price,
+                        'cost_price' => $costPrice,
                         'tax_rate' => $item['tax_rate'] ?? 0,
                         'tax_amount' => $itemTaxAmount,
                         'total_price' => $itemTotal,
@@ -486,12 +507,33 @@ class PosController extends Controller
                     throw new \Exception('Insufficient product stock');
                 }
 
+                $stockLots = \App\Models\StockLot::where('itemable_type', ProductVariant::class)
+                    ->where('itemable_id', $variant->id)
+                    ->where('remaining_qty', '>', 0)
+                    ->orderBy('created_at', 'asc')
+                    ->lockForUpdate()
+                    ->get();
+
+                $remainingToFulfill = $qty;
+                $totalCost = 0;
+
+                foreach ($stockLots as $sLot) {
+                    $take = min($remainingToFulfill, $sLot->remaining_qty);
+                    $totalCost += ($take * $sLot->cost_price);
+                    $sLot->decrement('remaining_qty', $take);
+                    $remainingToFulfill -= $take;
+                    if ($remainingToFulfill <= 0) break;
+                }
+
+                $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
+
                 SaleItem::create([
                     'sale_id' => $sale->id,
                     'itemable_id' => $variant->id,
                     'itemable_type' => ProductVariant::class,
                     'quantity' => $qty,
                     'unit_price' => $price,
+                    'cost_price' => $costPrice,
                     'tax_rate' => $item['tax_rate'] ?? 0,
                     'tax_amount' => $itemTaxAmount,
                     'total_price' => $itemTotal,

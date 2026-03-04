@@ -52,6 +52,18 @@ class ProductVariant extends Model
         return $this->hasMany(ProductBatch::class, 'variant_id');
     }
 
+    /** Stock lots where this variant is the itemable. */
+    public function stockLots()
+    {
+        return $this->morphMany(StockLot::class, 'itemable');
+    }
+
+    /** Stock lots with remaining quantity > 0. */
+    public function activeStockLots()
+    {
+        return $this->morphMany(StockLot::class, 'itemable')->where('remaining_qty', '>', 0);
+    }
+
     /** Price lists for different customer types. */
     // public function prices()
     // {

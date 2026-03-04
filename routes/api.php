@@ -77,10 +77,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/customers/{id}', [CustomerController::class, 'show']);
     Route::patch('/customers/{id}', [CustomerController::class, 'update']);
     Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
-
     // customer paymetns
     Route::post('/customer/{customerId}/pay-dues', [CustomerPaymentsConroller::class, 'payAllDues']);
-
     // Resource route (standard CRUD: index, store, show, update, destroy)
     Route::apiResource('categories', CategoryController::class);
     Route::apiResource('brands', BrandController::class);
@@ -98,7 +96,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);
     Route::patch('/products/{id}', [ProductController::class, 'update']);
-    Route::post('/products/images/{id}', [ProductController::class, 'addImage']); // for testing only
+    Route::post('/products/{id}/images', [ProductController::class, 'addImage']); // for testing only
+    // updating the catalogue lot
+    Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
     // Batches
     Route::apiResource('batches', ProductBatchController::class);
     // POS
@@ -109,11 +109,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/pos/returns', [ReturnsController::class, 'processReturn']);
     // invoices
     Route::apiResource('invoices', InvoiceController::class);
-
     // Expenses
     Route::apiResource('expense-types', ExpenseTypeController::class);
     Route::apiResource('expenses', ExpenseController::class);
-
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
     Route::post('/settings/save', [SettingController::class, 'save']);
@@ -134,17 +132,13 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
     Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receiveQuantity']);
     Route::post('/purchases/{id}/return', [ReturnPurchaseController::class, 'store']);
-
     //LEDGER
     Route::get('/suppliers/{supplier}/invoice-ledger', [SupplierLedgerController::class, 'supplierInvoiceLedger']);
     Route::get('/suppliers/{supplier}/payments-ledger', [SupplierLedgerController::class, 'supplierPaymentsLedger']);
-
     Route::get('/customers/{customerId}/invoice-ledger', [CustomerLedgerController::class, 'customerInvoiceLedger']);
     Route::get('/ledger', [CustomerController::class, 'getLedger']);
-
     // INVENTORY
     Route::get('/inventory-report', [InventoryController::class, 'inventoryReport']);
-
     // REPORTS
     Route::get('/reports/stock', [ReportsController::class, 'stockReport']);
     Route::get('/reports/purchases', [ReportsController::class, 'purchaseReport']);
@@ -152,5 +146,5 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/reports/expenses', [ReportsController::class, 'expensesReport']);
     Route::get('/reports/pos-returns', [ReportsController::class, 'posReturnsReport']);
     Route::get('/reports/purchase-returns', [ReportsController::class, 'purchaseReturnsReport']);
-    Route::get('/reports/salesman', [ReportsController::class, 'salesmanReport']);
+    Route::get('/reports/salesman/{id}', [ReportsController::class, 'salesmanReport']);
 });
