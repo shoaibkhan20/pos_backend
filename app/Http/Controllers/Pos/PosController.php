@@ -475,7 +475,7 @@ class PosController extends Controller
                         if ($remainingToFulfill <= 0) break;
                     }
 
-                    $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
+                    // $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
 
                     SaleItem::create([
                         'sale_id' => $sale->id,
@@ -483,7 +483,7 @@ class PosController extends Controller
                         'itemable_type' => CatalogProductArticleLot::class,
                         'quantity' => $qty,
                         'unit_price' => $price,
-                        'cost_price' => $costPrice,
+                        'cost_price' => 0,
                         'tax_rate' => $item['tax_rate'] ?? 0,
                         'tax_amount' => $itemTaxAmount,
                         'total_price' => $itemTotal,

@@ -35,7 +35,6 @@ class ReportsController extends Controller
             $query->whereDate($dateColumn, $request->date);
             return; // exact date takes priority
         }
-
         // Month filter (expects YYYY-MM format)
         if ($request->filled('month')) {
             $parts = explode('-', $request->month);
@@ -43,13 +42,11 @@ class ReportsController extends Controller
                 ->whereMonth($dateColumn, $parts[1]);
             return; // month filter takes priority over year
         }
-
         // Year filter
         if ($request->filled('year')) {
             $query->whereYear($dateColumn, $request->year);
             return;
         }
-
         // Date range filter (from_date / to_date)
         if ($request->filled('from_date')) {
             $query->whereDate($dateColumn, '>=', $request->from_date);
@@ -93,13 +90,13 @@ class ReportsController extends Controller
         if ($request->filled('color_id')) {
             $query->whereHas('catalogueAttribute', function ($q) use ($request) {
                 $q->where('attributable_type', \App\Models\CatalogueColor::class)
-                  ->where('attributable_id', $request->color_id);
+                    ->where('attributable_id', $request->color_id);
             });
         }
         if ($request->filled('shape_id')) {
             $query->whereHas('catalogueAttribute', function ($q) use ($request) {
                 $q->where('attributable_type', \App\Models\CatalogueShape::class)
-                  ->where('attributable_id', $request->shape_id);
+                    ->where('attributable_id', $request->shape_id);
             });
         }
         if ($request->filled('search')) {
@@ -232,6 +229,7 @@ class ReportsController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
+
         $sales = $query->get()->map(function ($sale) {
             $totalPaid = (float) $sale->payments->sum('amount');
             $saleCost = (float) $sale->items->sum(fn($item) => ($item->cost_price ?? 0) * $item->quantity);
@@ -251,12 +249,12 @@ class ReportsController extends Controller
                 'due' => $totalAmount - $totalPaid,
             ];
         });
-
+        
         $summary = [
             'total_sales' => $sales->count(),
             'total_amount' => $sales->sum('total_amount'),
             'total_cost' => $sales->sum('sale_cost'),
-            'total_profit' => $sales->sum('profit'),
+            'total_profit' => $sales->sum('total_amount') - $sales->sum('sale_cost'), // ✅ inline it
             'total_received' => $sales->sum('total_paid'),
             'total_due' => $sales->sum('due'),
         ];
@@ -414,33 +412,32 @@ class ReportsController extends Controller
         $salesList = $query->get()->map(function ($sale) {
             $paid = $sale->paidAmount();
             return [
-                'id'             => $sale->id,
+                'id' => $sale->id,
                 'invoice_number' => $sale->invoice->invoice_number ?? null,
-                'sale_date'      => $sale->sale_date?->format('Y-m-d'),
-                'customer'       => $sale->customer->name ?? 'Walk-in',
-                'status'         => $sale->status,
+                'sale_date' => $sale->sale_date?->format('Y-m-d'),
+                'customer' => $sale->customer->name ?? 'Walk-in',
+                'status' => $sale->status,
                 'payment_method' => $sale->payment_method,
-                'total_amount'   => (int) $sale->grand_total,
-                'total_paid'     => $paid,
-                'due'            => $sale->grand_total - $paid,
+                'total_amount' => (int) $sale->grand_total,
+                'total_paid' => $paid,
+                'due' => $sale->grand_total - $paid,
             ];
         });
-
         $data = [
-            'user_id'       => $salesman->id,
+            'user_id' => $salesman->id,
             'salesman_name' => $salesman->name,
-            'total_sales'   => $salesList->count(),
-            'total_amount'  => $salesList->sum('total_amount'),
-            'total_paid'    => $salesList->sum('total_paid'),
-            'total_due'     => $salesList->sum('due'),
-            'sales'         => $salesList->values(),
+            'total_sales' => $salesList->count(),
+            'total_amount' => $salesList->sum('total_amount'),
+            'total_paid' => $salesList->sum('total_paid'),
+            'total_due' => $salesList->sum('due'),
+            'sales' => $salesList->values(),
         ];
 
         return response()->json([
             'success' => true,
             'message' => 'Salesman report generated successfully.',
-            'data'    => $data,
-            'errors'  => null,
+            'data' => $data,
+            'errors' => null,
         ]);
     }
 }

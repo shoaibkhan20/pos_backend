@@ -96,7 +96,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{id}', [ProductController::class, 'show']);
     Route::patch('/products/{id}', [ProductController::class, 'update']);
-    Route::post('/products/{id}/images', [ProductController::class, 'addImage']); // for testing only
+    Route::post('/products/{id}/images', [ProductController::class, 'addImage']);
+    Route::delete('/products/{id}/images', [ProductController::class, 'removeImage']);
     // updating the catalogue lot
     Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
     // Batches

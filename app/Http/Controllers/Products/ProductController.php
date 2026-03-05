@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-
+use Illuminate\Support\Facades\Storage;
 class ProductController extends Controller
 {
     /**
@@ -1113,5 +1113,50 @@ class ProductController extends Controller
             ],
             'errors' => null,
         ], 201);
+    }
+
+    public function removeImage(Request $request, $productId)
+    {
+        $request->validate([
+            'image_url' => 'required|string',
+        ]);
+
+        $product = Product::findOrFail($productId);
+
+        // Strip full URL to get relative storage path (e.g. "products/abc.jpg")
+        $imageUrl = $request->input('image_url');
+        $relativePath = str_replace(asset('storage') . '/', '', $imageUrl);
+
+        $image = $product->images()->where('image_url', $relativePath)->first();
+
+        if (!$image) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Image not found.',
+                'data' => null,
+                'errors' => null,
+            ], 404);
+        }
+
+        $wasPrimary = $image->is_primary;
+        // Delete file from storage
+        Storage::disk('public')->delete($relativePath);
+        // Delete DB record
+        $image->delete();
+
+        // If deleted image was primary, promote the next one
+        if ($wasPrimary) {
+            $nextImage = $product->images()->first();
+            if ($nextImage) {
+                $nextImage->update(['is_primary' => true]);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Image removed successfully.',
+            'data' => null,
+            'errors' => null,
+        ]);
     }
 }
