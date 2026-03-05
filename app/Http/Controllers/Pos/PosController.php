@@ -538,7 +538,6 @@ class PosController extends Controller
                     'tax_amount' => $itemTaxAmount,
                     'total_price' => $itemTotal,
                 ]);
-
                 StockMovement::create([
                     'variant_id' => $variant->id,
                     'movement_type' => 'out',
@@ -547,7 +546,6 @@ class PosController extends Controller
                     'reference_id' => $sale->id,
                 ]);
             }
-
             /* =============================
              | SALE TAX
              ============================= */

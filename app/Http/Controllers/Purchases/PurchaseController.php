@@ -50,7 +50,7 @@ class PurchaseController extends Controller
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->supplier_id);
         }
-        $purchases = $query->orderBy('id','desc')->get();
+        $purchases = $query->orderBy('id', 'desc')->get();
         $data = $purchases->map(function ($purchase) {
             // Calculate upfront payment used
             $usedPayment = $purchase->payments
@@ -527,18 +527,26 @@ class PurchaseController extends Controller
             'purchase_price' => ['nullable', 'numeric', 'min:0'],
             'sale_prices' => ['nullable', 'array'],
             'sale_prices.*.customer_type_id' => ['required_with:sale_prices', 'exists:customer_types,id'],
-            'sale_prices.*.price' => ['required_with:sale_prices', 'numeric', 'min:0'],
+            'sale_prices.*.price' => [
+                'required_with:sale_prices',
+                'numeric',
+                'min:0',
+                function ($attribute, $value, $fail) use ($request) {
+                    $purchasePrice = (float) $request->input('purchase_price', 0);
+                    if ((float) $value > $purchasePrice) {
+                        $fail("The sale price must not be greater than the purchase price ({$purchasePrice}).");
+                    }
+                },
+            ],
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
             'batch_no' => ['nullable', 'string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
-
         // Normalize received_at
         $receivedAt = $validated['received_at']
             ?? now();
-
         DB::transaction(function () use ($validated, $purchase, $receivedAt) {
             /** @var PurchaseItem $purchaseItem */
             $purchaseItem = PurchaseItem::lockForUpdate()->findOrFail($validated['purchase_item_id']);
@@ -567,11 +575,11 @@ class PurchaseController extends Controller
             if (!empty($validated['purchase_price'])) {
                 \App\Models\StockLot::create([
                     'itemable_type' => $purchaseItem->itemable_type,
-                    'itemable_id'   => $purchaseItem->itemable_id,
-                    'quantity'      => $stockQty,
+                    'itemable_id' => $purchaseItem->itemable_id,
+                    'quantity' => $stockQty,
                     'remaining_qty' => $stockQty,
-                    'cost_price'    => $validated['purchase_price'],
-                    'source'        => 'Purchase Receiving',
+                    'cost_price' => $validated['purchase_price'],
+                    'source' => 'Purchase Receiving',
                 ]);
             }
 
