@@ -17,6 +17,7 @@ use App\Models\ProductImage;
 use App\Models\ProductPrice;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
+use App\Models\StockLot;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
@@ -962,6 +963,67 @@ class ProductController extends Controller
             'data' => $lot,
             'errors' => null,
         ], 200);
+    }
+
+    /**
+     * Add a new lot to an existing catalogue article.
+     * Also creates a StockLot for FIFO cost tracking.
+     */
+    public function addCatalogueLot(Request $request)
+    {
+        $validated = $request->validate([
+            'article_id'         => 'required|exists:catalog_product_articles,id',
+            'lot_number'         => 'required|string|max:100',
+            'quantity'           => 'required|integer|min:1',
+            'purchase_price'         => 'required|numeric|min:0',
+            'warehouse_location' => 'nullable|string|max:100',
+            'rack_number'        => 'nullable|string|max:100',
+            'description'        => 'nullable|string|max:255',
+            'supplier_id'        => 'nullable|exists:suppliers,id',
+        ]);
+        DB::beginTransaction();
+        try {
+            // 1. Create the catalogue lot
+            $lot = CatalogProductArticleLot::create([
+                'article_id'         => $validated['article_id'],
+                'lot_number'         => $validated['lot_number'],
+                'quantity'           => $validated['quantity'],
+                'warehouse_location' => $validated['warehouse_location'] ?? null,
+                'rack_number'        => $validated['rack_number'] ?? null,
+                'description'        => $validated['description'] ?? null,
+                'supplier_id'        => $validated['supplier_id'] ?? null,
+                'is_active'          => true,
+            ]);
+
+            // 2. Create corresponding StockLot for FIFO cost tracking
+            $stockLot = StockLot::create([
+                'itemable_type' => CatalogProductArticleLot::class,
+                'itemable_id'   => $lot->id,
+                'quantity'      => $validated['quantity'],
+                'remaining_qty' => $validated['quantity'],
+                'cost_price'    => $validated['cost_price'],
+                'source'        => 'Manual Entry',
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Catalogue lot created successfully',
+                'data'    => [
+                    'lot'       => $lot,
+                    'stock_lot' => $stockLot,
+                ],
+                'errors'  => null,
+            ], 201);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors'  => null,
+            ], 500);
+        }
     }
     /**
      * Remove the specified resource from storage.
