@@ -1001,7 +1001,7 @@ class ProductController extends Controller
                 'itemable_id'   => $lot->id,
                 'quantity'      => $validated['quantity'],
                 'remaining_qty' => $validated['quantity'],
-                'cost_price'    => $validated['cost_price'],
+                'cost_price'    => $validated['purchase_price'],
                 'source'        => 'Manual Entry',
             ]);
 
@@ -1025,6 +1025,58 @@ class ProductController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Add a new article to an existing catalogue product (without initial lots).
+     */
+    public function addCatalogueArticle(Request $request)
+    {
+        $validated = $request->validate([
+            'product_id'     => 'required|exists:products,id',
+            'article_number' => 'required|string|max:100',
+            'image'          => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $product = \App\Models\Product::findOrFail($validated['product_id']);
+
+            $article = CatalogProductArticle::create([
+                'product_id'     => $validated['product_id'],
+                'article_number' => $validated['article_number'],
+                'is_active'      => true,
+            ]);
+
+            if ($request->hasFile('image')) {
+                $imageFile = $request->file('image');
+                $path = $imageFile->store('products', 'public');
+                $article->images()->create([
+                    'image_url'     => $path,
+                    'display_order' => 0,
+                    'is_primary'    => true,
+                ]);
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Catalogue article created successfully',
+                'data'    => [
+                    'article' => $article->load('images'),
+                ],
+                'errors'  => null,
+            ], 201);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors'  => null,
+            ], 500);
+        }
+    }
+
     /**
      * Remove the specified resource from storage.
      */

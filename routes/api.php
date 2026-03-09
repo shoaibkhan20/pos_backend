@@ -98,6 +98,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::patch('/products/{id}', [ProductController::class, 'update']);
     Route::post('/products/{id}/images', [ProductController::class, 'addImage']);
     Route::delete('/products/{id}/images', [ProductController::class, 'removeImage']);
+    // catalogue articles
+    Route::post('catalogue-articles',[ProductController::class,'addCatalogueArticle']);
     // catalogue lots
     Route::post('catalogue-lots', [ProductController::class, 'addCatalogueLot']);
     Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
