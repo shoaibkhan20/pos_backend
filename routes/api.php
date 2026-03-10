@@ -17,6 +17,7 @@ use App\Http\Controllers\Products\InventoryController;
 use App\Http\Controllers\Products\ProductBatchController;
 use App\Http\Controllers\Products\ProductController;
 use App\Http\Controllers\Products\ProductTypeController;
+use App\Http\Controllers\Products\StockCheckController;
 use App\Http\Controllers\Products\TaxTypeController;
 use App\Http\Controllers\Products\UnitController;
 use App\Http\Controllers\Products\VariantAttributeController;
@@ -99,10 +100,15 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/products/{id}/images', [ProductController::class, 'addImage']);
     Route::delete('/products/{id}/images', [ProductController::class, 'removeImage']);
     // catalogue articles
-    Route::post('catalogue-articles',[ProductController::class,'addCatalogueArticle']);
+    Route::post('catalogue-articles', [ProductController::class, 'addCatalogueArticle']);
     // catalogue lots
     Route::post('catalogue-lots', [ProductController::class, 'addCatalogueLot']);
     Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
+    
+    // Stock Check 
+    Route::post('stock-check/flag', [StockCheckController::class, 'flag']);
+    Route::post('stock-check/status', [StockCheckController::class, 'status']);
+    Route::post('stock-check/{stockCheck}/resolve', [StockCheckController::class, 'resolve']);
     // Batches
     Route::apiResource('batches', ProductBatchController::class);
     // POS

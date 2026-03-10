@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\LogsActivity;
+use App\Traits\HasStockCheck;
+
 class CatalogProductArticleLot extends Model
 {
-    use HasFactory,LogsActivity;
-
+    use HasFactory,LogsActivity,HasStockCheck;
     protected $fillable = [
         'article_id',
         'lot_number',

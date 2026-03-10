@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\LogsActivity;
+use App\Traits\HasStockCheck;
 
 /**
  * Class ProductVariant
@@ -13,7 +14,7 @@ use App\Traits\LogsActivity;
  */
 class ProductVariant extends Model
 {
-    use HasFactory,LogsActivity;
+    use HasFactory,LogsActivity,HasStockCheck;
 
     protected $fillable = [
         'product_id',

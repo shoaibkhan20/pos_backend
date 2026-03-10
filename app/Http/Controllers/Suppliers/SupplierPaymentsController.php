@@ -25,7 +25,7 @@ class SupplierPaymentsController extends Controller
         try {
             // Optional filter by supplier
             $supplierId = $request->query('supplier_id');
-            $query = SupplierAccount::with('supplier');
+            $query = SupplierAccount::with('supplier', 'payments');
             if ($supplierId) {
                 $query->where('supplier_id', $supplierId);
             }
@@ -100,7 +100,6 @@ class SupplierPaymentsController extends Controller
             $payment,
             'Upfront payment'
         );
-        
         return response()->json([
             'success' => true,
             'message' => 'Payment recorded successfully',

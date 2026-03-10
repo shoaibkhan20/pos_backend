@@ -65,6 +65,11 @@ class ProductController extends Controller
             'articles.primaryImage',
             'colors:name',
             'shapes:name',
+            'activeStockCheck.flaggedBy',
+            // Variant-level flags
+            'variants.activeStockCheck.flaggedBy',
+            // Article lot-level flags
+            'articles.activeLots.activeStockCheck.flaggedBy',
         ])
             ->select([
                 'id',
@@ -212,6 +217,7 @@ class ProductController extends Controller
                 'tax_rate' => optional($product->taxType)->rate,
                 'shape' => optional($product->shapes->first())->name,
                 'color' => optional($product->colors->first())->name,
+
                 // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
 
@@ -223,6 +229,20 @@ class ProductController extends Controller
                 'effective_to' => $price->effective_to,
             ]);
 
+            // Replace everything from $check = $product->activeStockCheck->first(); onwards
+// down to the $productType = strtolower(...) line with this:
+
+            // ─── Global stock check (product → variants → lots) ──────────
+            $check = $product->activeStockCheck->first()
+                ?? $product->variants->flatMap->activeStockCheck->first()
+                ?? $product->articles->flatMap->activeLots->flatMap->activeStockCheck->first();
+            // $data['stock_check'] = $check ? [
+            //     'is_flagged' => true,
+            //     'check_id' => $check->id,
+            //     'flagged_by' => $check->flaggedBy->name,
+            //     'flagged_at' => $check->flagged_at->toDateTimeString(),
+            // ] : ['is_flagged' => false];
+            $data['is_flagged'] = $check ? true : false;
             $productType = strtolower(optional($product->type)->name);
 
             if ($productType === 'catalogue') {
@@ -246,6 +266,7 @@ class ProductController extends Controller
 
             if ($product->is_variant_product) {
                 $data['variants'] = $product->variants->map(function ($variant) {
+    
                     return [
                         'id' => $variant->id,
                         'sku' => $variant->sku,
@@ -254,11 +275,10 @@ class ProductController extends Controller
                         'attribute_id' => optional(optional($variant->value)->attribute)->id,
                         'value' => optional($variant->value)->value,
                         'value_id' => optional($variant->value)->id,
+
                     ];
                 });
-
                 $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
-
                 $data['inventory'] = [
                     'current_stock' => $totalStock,
                     'variants_count' => $product->variants->count(),
@@ -291,11 +311,11 @@ class ProductController extends Controller
                                     'warehouse_location' => $lot->warehouse_location,
                                     'rack_number' => $lot->rack_number,
                                     'supplier' => optional($lot->supplier)->name,
+
                                 ];
                             })->values(),
                         ];
                     })->values();
-
                     $totalStock = $product->articles
                         ->flatMap(fn($article) => $article->activeLots)
                         ->sum('quantity');
@@ -309,6 +329,7 @@ class ProductController extends Controller
                             ->flatMap(fn($a) => $a->activeLots)
                             ->count(),
                     ];
+
                 }
             }
             return $data;
@@ -700,6 +721,11 @@ class ProductController extends Controller
             },
             'colors:name',
             'shapes:name',
+            'activeStockCheck.flaggedBy',
+            // Variant-level flags
+            'variants.activeStockCheck.flaggedBy',
+            // Article lot-level flags
+            'articles.activeLots.activeStockCheck.flaggedBy',
             // 🔹 Variants
             'variants' => function ($q) {
                 $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
@@ -820,9 +846,10 @@ class ProductController extends Controller
         // =====================================================
         // ✅ Variants / Catalogue switch
         // =====================================================
-        if ($product->is_variant_product && $productType === 'variable') {
+        if ($product->is_variant_product) {
             $data['is_catalogue_product'] = false;
             $data['variants'] = $product->variants->map(function ($variant) {
+                $check = $variant->activeStockCheck->first();
                 return [
                     'variant_id' => $variant->id,
                     'sku' => $variant->sku,
@@ -832,6 +859,12 @@ class ProductController extends Controller
                     'value' => optional($variant->value)->value,
                     'variant_value_id' => optional($variant->value)->id,
                     'quantity' => $variant->inventory->current_stock ?? 0,
+                    'stock_check' => $check ? [
+                        'is_flagged' => true,
+                        'check_id' => $check->id,
+                        'flagged_by' => $check->flaggedBy->name,
+                        'flagged_at' => $check->flagged_at->toDateTimeString(),
+                    ] : ['is_flagged' => false],
                 ];
             });
         } elseif ($productType === 'catalogue') {
@@ -847,19 +880,33 @@ class ProductController extends Controller
                         fn($img) => asset('storage/' . $img->image_url)
                     ),
                     'lots' => $article->lots->map(function ($lot) {
+                        $check = $lot->activeStockCheck->first();
                         return [
                             'lot_id' => $lot->id,
                             'lot_number' => $lot->lot_number,
                             'quantity' => $lot->quantity,
                             'warehouse_location' => $lot->warehouse_location,
                             'rack_number' => $lot->rack_number,
-                            'description' => $lot->description
+                            'description' => $lot->description,
+                            'stock_check' => $check ? [
+                                'is_flagged' => true,
+                                'check_id' => $check->id,
+                                'flagged_by' => $check->flaggedBy->name,
+                                'flagged_at' => $check->flagged_at->toDateTimeString(),
+                            ] : ['is_flagged' => false],
                         ];
                     }),
                 ];
             });
+        } else {
+            $check = $product->activeStockCheck->first();
+            $data['stock_check'] = $check ? [
+                'is_flagged' => true,
+                'check_id' => $check->id,
+                'flagged_by' => $check->flaggedBy->name,
+                'flagged_at' => $check->flagged_at->toDateTimeString(),
+            ] : ['is_flagged' => false];
         }
-
         // =====================================================
         // ✅ Inventory Summary (Type Aware)
         // =====================================================
@@ -972,37 +1019,37 @@ class ProductController extends Controller
     public function addCatalogueLot(Request $request)
     {
         $validated = $request->validate([
-            'article_id'         => 'required|exists:catalog_product_articles,id',
-            'lot_number'         => 'required|string|max:100',
-            'quantity'           => 'required|integer|min:1',
-            'purchase_price'         => 'required|numeric|min:0',
+            'article_id' => 'required|exists:catalog_product_articles,id',
+            'lot_number' => 'required|string|max:100',
+            'quantity' => 'required|integer|min:1',
+            'purchase_price' => 'required|numeric|min:0',
             'warehouse_location' => 'nullable|string|max:100',
-            'rack_number'        => 'nullable|string|max:100',
-            'description'        => 'nullable|string|max:255',
-            'supplier_id'        => 'nullable|exists:suppliers,id',
+            'rack_number' => 'nullable|string|max:100',
+            'description' => 'nullable|string|max:255',
+            'supplier_id' => 'nullable|exists:suppliers,id',
         ]);
         DB::beginTransaction();
         try {
             // 1. Create the catalogue lot
             $lot = CatalogProductArticleLot::create([
-                'article_id'         => $validated['article_id'],
-                'lot_number'         => $validated['lot_number'],
-                'quantity'           => $validated['quantity'],
+                'article_id' => $validated['article_id'],
+                'lot_number' => $validated['lot_number'],
+                'quantity' => $validated['quantity'],
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
-                'rack_number'        => $validated['rack_number'] ?? null,
-                'description'        => $validated['description'] ?? null,
-                'supplier_id'        => $validated['supplier_id'] ?? null,
-                'is_active'          => true,
+                'rack_number' => $validated['rack_number'] ?? null,
+                'description' => $validated['description'] ?? null,
+                'supplier_id' => $validated['supplier_id'] ?? null,
+                'is_active' => true,
             ]);
 
             // 2. Create corresponding StockLot for FIFO cost tracking
             $stockLot = StockLot::create([
                 'itemable_type' => CatalogProductArticleLot::class,
-                'itemable_id'   => $lot->id,
-                'quantity'      => $validated['quantity'],
+                'itemable_id' => $lot->id,
+                'quantity' => $validated['quantity'],
                 'remaining_qty' => $validated['quantity'],
-                'cost_price'    => $validated['purchase_price'],
-                'source'        => 'Manual Entry',
+                'cost_price' => $validated['purchase_price'],
+                'source' => 'Manual Entry',
             ]);
 
             DB::commit();
@@ -1010,18 +1057,18 @@ class ProductController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Catalogue lot created successfully',
-                'data'    => [
-                    'lot'       => $lot,
+                'data' => [
+                    'lot' => $lot,
                     'stock_lot' => $stockLot,
                 ],
-                'errors'  => null,
+                'errors' => null,
             ], 201);
         } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
-                'errors'  => null,
+                'errors' => null,
             ], 500);
         }
     }
@@ -1032,9 +1079,9 @@ class ProductController extends Controller
     public function addCatalogueArticle(Request $request)
     {
         $validated = $request->validate([
-            'product_id'     => 'required|exists:products,id',
+            'product_id' => 'required|exists:products,id',
             'article_number' => 'required|string|max:100',
-            'image'          => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         DB::beginTransaction();
@@ -1042,18 +1089,18 @@ class ProductController extends Controller
             $product = \App\Models\Product::findOrFail($validated['product_id']);
 
             $article = CatalogProductArticle::create([
-                'product_id'     => $validated['product_id'],
+                'product_id' => $validated['product_id'],
                 'article_number' => $validated['article_number'],
-                'is_active'      => true,
+                'is_active' => true,
             ]);
 
             if ($request->hasFile('image')) {
                 $imageFile = $request->file('image');
                 $path = $imageFile->store('products', 'public');
                 $article->images()->create([
-                    'image_url'     => $path,
+                    'image_url' => $path,
                     'display_order' => 0,
-                    'is_primary'    => true,
+                    'is_primary' => true,
                 ]);
             }
 
@@ -1062,17 +1109,17 @@ class ProductController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Catalogue article created successfully',
-                'data'    => [
+                'data' => [
                     'article' => $article->load('images'),
                 ],
-                'errors'  => null,
+                'errors' => null,
             ], 201);
         } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
-                'errors'  => null,
+                'errors' => null,
             ], 500);
         }
     }

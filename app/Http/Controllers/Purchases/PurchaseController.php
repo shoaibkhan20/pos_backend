@@ -333,22 +333,12 @@ class PurchaseController extends Controller
             // Update total amount
             $purchase->update(['total_amount' => $totalAmount]);
             // -----------------------------------
-            // 3) SUPPLIER ACCOUNT / LEDGER SETUP
+            // SUPPLIER ACCOUNT / LEDGER SETUP
             // -----------------------------------
             $account = SupplierAccount::firstOrCreate(
                 ['supplier_id' => $validated['supplier_id']],
                 ['balance' => 0]
             );
-
-            if ($totalAmount > 0) {
-                $this->ledgerService->debit(
-                    $account,
-                    $totalAmount,
-                    $purchase->id,
-                    null,
-                    'Amount used for purchase'
-                );
-            }
             // -----------------------------------
             // 5) PROCESS PAYMENTS
             // -----------------------------------
@@ -378,7 +368,6 @@ class PurchaseController extends Controller
                     $purchase->id,
                 );
             }
-
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
             // -----------------------------------
@@ -517,8 +506,6 @@ class PurchaseController extends Controller
         ], 200);
     }
 
-
-
     public function receiveQuantity(Request $request, $id)
     {
         $validated = $request->validate([
@@ -533,8 +520,8 @@ class PurchaseController extends Controller
                 'min:0',
                 function ($attribute, $value, $fail) use ($request) {
                     $purchasePrice = (float) $request->input('purchase_price', 0);
-                    if ((float) $value > $purchasePrice) {
-                        $fail("The sale price must not be greater than the purchase price ({$purchasePrice}).");
+                    if ((float) $value < $purchasePrice) {
+                        $fail("The sale price must be greater than the purchase price ({$purchasePrice}).");
                     }
                 },
             ],
@@ -544,22 +531,20 @@ class PurchaseController extends Controller
         ]);
 
         $purchase = Purchase::findOrFail($id);
+        $supplier_id = $purchase->supplier_id;
         // Normalize received_at
         $receivedAt = $validated['received_at']
             ?? now();
-        DB::transaction(function () use ($validated, $purchase, $receivedAt) {
+        DB::transaction(function () use ($validated, $purchase, $receivedAt,$supplier_id) {
             /** @var PurchaseItem $purchaseItem */
             $purchaseItem = PurchaseItem::lockForUpdate()->findOrFail($validated['purchase_item_id']);
-
             $availableToReceive = $purchaseItem->remainingQuantity();
             if ($validated['received_quantity'] > $availableToReceive) {
                 throw ValidationException::withMessages([
                     'received_quantity' => 'Received quantity exceeds ordered quantity.',
                 ]);
             }
-
             $stockQty = min($validated['received_quantity'], $availableToReceive);
-
             // Create receiving record
             $receiving = PurchaseItemReceiving::create([
                 'purchase_item_id' => $purchaseItem->id,
@@ -570,7 +555,6 @@ class PurchaseController extends Controller
                 'batch_no' => $validated['batch_no'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ]);
-
             // Create independent StockLot for calculating profit/FIFO
             if (!empty($validated['purchase_price'])) {
                 \App\Models\StockLot::create([
@@ -582,7 +566,6 @@ class PurchaseController extends Controller
                     'source' => 'Purchase Receiving',
                 ]);
             }
-
             // Auto-update Product Sale Prices based on receiving input
             if (!empty($validated['sale_prices'])) {
                 $productId = null;
@@ -593,7 +576,6 @@ class PurchaseController extends Controller
                 } elseif ($purchaseItem->isCatalogueLot()) {
                     $productId = $purchaseItem->itemable->article->product_id;
                 }
-
                 if ($productId) {
                     foreach ($validated['sale_prices'] as $sp) {
                         \App\Models\ProductPrice::updateOrCreate(
@@ -630,13 +612,37 @@ class PurchaseController extends Controller
                     $lot->increment('quantity', $stockQty);
                 }
             }
-
             // Update purchase totals
-            $receivedAmount = $stockQty * ($validated['purchase_price'] ?? 0);
-            $purchase->increment('total_amount', $receivedAmount);
-            $purchase->increment('due_amount', $receivedAmount);
-        });
+            $purchaseAmount = $stockQty * ($validated['purchase_price'] ?? 0);
+            $purchase->increment('total_amount', $purchaseAmount);
+            // -----------------------------------
+            // SUPPLIER ACCOUNT / LEDGER SETUP
+            // -----------------------------------
+            $account = SupplierAccount::firstOrCreate(
+                ['supplier_id' => $supplier_id],
+                ['balance' => 0]
+            );
+            if($account->balance >= 0){
+                $purchase->increment('due_amount', $purchaseAmount);
+            }else if($account->balance < 0){
+                if(abs($account->balance) > $purchaseAmount){
+                    $purchase->update(['due_amount' => 0,'payment_status','paid']);
+                }else{
+                    $purchase->update(['due_amount' => $purchaseAmount + $account->balance,'payment_status','partial']);
+                }
+            }
 
+            // clean payment strucutre first credit then debit if amount is used form the ledger 
+            if ($purchaseAmount > 0) {
+                $this->ledgerService->debit(
+                    $account,
+                    $purchaseAmount,
+                    $purchase->id,
+                    null,
+                    'Amount used for purchase'
+                );
+            }
+        });
         return response()->json([
             'message' => 'Purchase item receiving recorded successfully',
             'data' => $purchase->load('products')
