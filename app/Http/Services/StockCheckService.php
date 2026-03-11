@@ -16,22 +16,59 @@ class StockCheckService
     {
         // Resolve any existing active flag first — one active flag per product
         $this->resolveExisting($product);
-
         return $product->stockChecks()->create([
             'flagged_by' => Auth::id(),
-            'status'     => 'active',
+            'status' => 'stock-check',
             'flagged_at' => now(),
         ]);
     }
 
-    /**
-     * Resolve (clear) the active stock check flag
-     */
+
+    // ─── Stage 2: Start inspecting ───────────────────────────
+    public function startInspection(StockCheck $stockCheck): StockCheck
+    {
+        abort_unless($stockCheck->isActive(), 422, 'Only active checks can be moved to inspecting.');
+        $stockCheck->update([
+            'status' => 'inspecting',
+            'inspected_by' => Auth::id(),
+        ]);
+        return $stockCheck->fresh();
+    }
+
+    // ─── Stage 3a: Mark as damaged ───────────────────────────
+
+    public function markDamaged(
+        StockCheck $stockCheck,
+        ?int $damagedQuantity = null,
+        ?string $damageNotes = null
+    ): StockCheck {
+        abort_unless(
+            in_array($stockCheck->status, ['stock-check', 'inspecting']),
+            422,
+            'Only active or inspecting checks can be marked as damaged.'
+        );
+        $stockCheck->update([
+            'status' => 'damaged',
+            'inspected_by' => Auth::id(),
+            'damaged_quantity' => $damagedQuantity,
+            'damage_notes' => $damageNotes,
+        ]);
+        return $stockCheck->fresh();
+    }
+
+    // ─── Stage 3b: Resolve (no damage found) ─────────────────
     public function resolve(StockCheck $stockCheck): StockCheck
     {
+        abort_unless(
+            in_array($stockCheck->status, ['stock-check', 'inspecting', 'damaged']),
+            422,
+            'Stock check is already resolved.'
+        );
+
         $stockCheck->update([
-            'status'      => 'resolved',
-            'resolved_at' => now(),
+            'status'       => 'resolved',
+            'inspected_by' => Auth::id(),
+            'resolved_at'  => now(),
         ]);
 
         return $stockCheck->fresh();
@@ -43,22 +80,22 @@ class StockCheckService
     public function validateForSale(Model $product): array
     {
         $activeFlag = $product->activeStockCheck()
-                              ->with('flaggedBy')
-                              ->first();
+            ->with('flaggedBy')
+            ->first();
 
-        if (! $activeFlag) {
+        if (!$activeFlag) {
             return [
                 'can_sell' => true,
-                'flagged'  => false,
+                'flagged' => false,
             ];
         }
 
         return [
-            'can_sell'   => false,
-            'flagged'    => true,
+            'can_sell' => false,
+            'flagged' => true,
             'flagged_by' => $activeFlag->flaggedBy->name,
             'flagged_at' => $activeFlag->flagged_at->toDateTimeString(),
-            'check_id'   => $activeFlag->id,
+            'check_id' => $activeFlag->id,
         ];
     }
 
@@ -67,7 +104,7 @@ class StockCheckService
     private function resolveExisting(Model $product): void
     {
         $product->activeStockCheck()->update([
-            'status'      => 'resolved',
+            'status' => 'resolved',
             'resolved_at' => now(),
         ]);
     }

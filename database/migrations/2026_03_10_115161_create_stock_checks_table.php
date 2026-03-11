@@ -14,7 +14,16 @@ return new class extends Migration {
             $table->id();
             $table->morphs('checkable');
             $table->foreignId('flagged_by')->constrained('users');
-            $table->enum('status', ['active', 'resolved'])->default('active');
+            $table->enum('status', [
+                'stock-check',
+                'inspecting',
+                'damaged',
+                'resolved',
+            ])->default('stock-check');
+
+            $table->unsignedInteger('damaged_quantity')->nullable();
+            $table->text('damage_notes')->nullable();
+            $table->foreignId('inspected_by')->nullable()->constrained('users');
 
             $table->timestamp('flagged_at');
             $table->timestamp('resolved_at')->nullable();

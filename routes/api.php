@@ -104,11 +104,13 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // catalogue lots
     Route::post('catalogue-lots', [ProductController::class, 'addCatalogueLot']);
     Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
-    
+
     // Stock Check 
     Route::post('stock-check/flag', [StockCheckController::class, 'flag']);
     Route::post('stock-check/status', [StockCheckController::class, 'status']);
     Route::post('stock-check/{stockCheck}/resolve', [StockCheckController::class, 'resolve']);
+    Route::post('stock-check/{stockCheck}/inspect', [StockCheckController::class, 'startInspection']);
+    Route::post('stock-check/{stockCheck}/damaged', [StockCheckController::class, 'markDamaged']);
     // Batches
     Route::apiResource('batches', ProductBatchController::class);
     // POS

@@ -13274,12 +13274,39 @@ namespace App\Models {
     /**
      * App\Models\StockCheck
      *
+     * @property \Illuminate\Support\Carbon|null $updated_at
+     * @property \Illuminate\Support\Carbon|null $created_at
+     * @property \Illuminate\Support\Carbon|null $resolved_at
+     * @property \Illuminate\Support\Carbon $flagged_at
+     * @property mixed $inspected_by
+     * @property string|null $damage_notes
+     * @property mixed $damaged_quantity
+     * @property mixed $status
+     * @property mixed $flagged_by
+     * @property mixed $checkable_id
+     * @property string $checkable_type
+     * @property int $id
      * @property-read \App\Models\StockCheck $checkable
      * @property-read \App\Models\User $flaggedBy
+     * @property-read \App\Models\User $inspectedBy
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereCheckableType($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereCheckableId($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereFlaggedBy($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereStatus($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereDamagedQuantity($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereDamageNotes($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereInspectedBy($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereFlaggedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereResolvedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereCreatedAt($value)
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck whereUpdatedAt($value)
      * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck newModelQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck newQuery()
      * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck query()
      * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck active() {@see App\Models\StockCheck::scopeActive()}
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck inspecting() {@see App\Models\StockCheck::scopeInspecting()}
+     * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck damaged() {@see App\Models\StockCheck::scopeDamaged()}
      * @method static \Illuminate\Database\Eloquent\Builder<StockCheck>|StockCheck resolved() {@see App\Models\StockCheck::scopeResolved()}
      * @method static mixed select($columns)
      * @method static mixed selectSub($query, $as)

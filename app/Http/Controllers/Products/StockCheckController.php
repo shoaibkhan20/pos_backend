@@ -46,6 +46,35 @@ class StockCheckController extends Controller
         ], 201);
     }
 
+    // ─── Start Inspection ─────────────────────────────────────
+    public function startInspection(StockCheck $stockCheck): JsonResponse
+    {
+        $check = $this->service->startInspection($stockCheck);
+        return response()->json([
+            'message' => 'Stock check moved to inspecting.',
+            'data'    => $check->load('inspectedBy'),
+        ]);
+    }
+
+    // ─── Mark Damaged ─────────────────────────────────────────
+
+    public function markDamaged(StockCheck $stockCheck, Request $request): JsonResponse
+    {
+        $request->validate([
+            'damaged_quantity' => 'nullable|integer|min:1',
+            'damage_notes'     => 'nullable|string',
+        ]);
+
+        $check = $this->service->markDamaged(
+            stockCheck:      $stockCheck,
+            damagedQuantity: $request->damaged_quantity,
+            damageNotes:     $request->damage_notes,
+        );
+        return response()->json([
+            'message' => 'Stock marked as damaged.',
+            'data'    => $check->load(['flaggedBy', 'inspectedBy']),
+        ]);
+    }
     /**
      * PATCH /stock-checks/{stockCheck}/resolve
      */

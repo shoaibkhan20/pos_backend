@@ -72,17 +72,14 @@ class PosController extends Controller
 
             $categoryId = $category->id;
         }
-
         // =============================
         // Step 3: Pagination params
         // =============================
         $perPage = $request->query('limit', 10);
-
         // =============================
         // Step 4: Query with SQL Filtering
         // =============================
         $productsQuery = Product::query()
-
             // Must have valid price
             ->whereHas('prices', function ($q) use ($customerTypeId) {
                 $q->where('customer_type_id', $customerTypeId)
@@ -91,7 +88,6 @@ class PosController extends Controller
             })
             // Must have stock
             ->where(function ($query) {
-
                 // Non-variant stock
                 $query->where(function ($q) {
                     $q->where('is_variant_product', false)
@@ -128,7 +124,9 @@ class PosController extends Controller
                 'type:id,name',
                 'taxType:id,name,rate',
                 'images:id,imageable_id,imageable_type,image_url,created_at',
-
+                'activeStockCheck.flaggedBy',
+                'variants.activeStockCheck.flaggedBy',
+                'articles.lots.activeStockCheck.flaggedBy',
                 'variants' => function ($q) {
                     $q->select('id', 'product_id', 'variant_value_id', 'sku', 'is_active')
                         ->with([
@@ -227,7 +225,6 @@ class PosController extends Controller
 
             $price = optional($product->prices->first())->price ?? 0;
             $productType = strtolower(optional($product->type)->name);
-
             $baseData = [
                 'product_id' => $product->id,
                 'name' => $product->name,
@@ -245,6 +242,22 @@ class PosController extends Controller
                 'has_baseUnit' => !empty($product->base_unit_value),
                 'is_catalogue_product' => false,
             ];
+            // ─── Global stock check (cascades: product → variants → lots) ───
+            if ($product->activeStockCheck->first()) {
+                $check = $product->activeStockCheck->first();
+                $baseData['stock_check'] = $check ? [
+                    'is_flagged' => true,
+                    'check_id' => $check->id,
+                    'status' => $check->status,
+                    'flagged_by' => $check->flaggedBy->name,
+                    'flagged_at' => $check->flagged_at->toDateTimeString(),
+                ] : ['is_flagged' => false];
+            }
+            $globalCheck = $product->activeStockCheck->first()
+                ?? $product->variants->flatMap->activeStockCheck->first()
+                ?? $product->articles->flatMap(fn($a) => $a->lots)->flatMap->activeStockCheck->first();
+
+            $baseData['is_flagged'] = $globalCheck ? true : false;
 
             // =============================
             // Catalogue products
@@ -277,13 +290,24 @@ class PosController extends Controller
                         'article_id' => $article->id,
                         'article_number' => $article->article_number,
                         'current_stock' => (int) $articleStock,
-                        'lots' => $lots->map(fn($lot) => [
-                            'lot_id' => $lot->id,
-                            'lot_number' => $lot->lot_number,
-                            'quantity' => (int) $lot->quantity,
-                            'warehouse_location' => $lot->warehouse_location ?? '',
-                            'rack_number' => $lot->rack_number ?? '',
-                        ])->values()->all(),
+                        'lots' => $lots->map(function ($lot) {
+                            $check = $lot->activeStockCheck->first();
+                            return [
+                                'lot_id' => $lot->id,
+                                'lot_number' => $lot->lot_number,
+                                'quantity' => (int) $lot->quantity,
+                                'warehouse_location' => $lot->warehouse_location ?? '',
+                                'rack_number' => $lot->rack_number ?? '',
+                                // ✅ Per-lot check
+                                'stock_check' => $check ? [
+                                    'is_flagged' => true,
+                                    'check_id' => $check->id,
+                                    'status' => $check->status,
+                                    'flagged_by' => $check->flaggedBy->name,
+                                    'flagged_at' => $check->flagged_at->toDateTimeString(),
+                                ] : ['is_flagged' => false],
+                            ];
+                        })->values()->all(),
                         'images' => ($article->images ?? collect())
                             ->map(fn($img) => asset('storage/' . $img->image_url))
                             ->values()
@@ -330,13 +354,24 @@ class PosController extends Controller
                     $variant->variant_value_id &&
                     ($variant->inventory?->current_stock ?? 0) > 0
                 )
-                ->map(fn($variant) => [
-                    'variant_id' => $variant->id,
-                    'attribute' => optional(optional($variant->value)->attribute)->name,
-                    'value' => optional($variant->value)->value,
-                    'sku' => $variant->sku,
-                    'current_stock' => (int) ($variant->inventory?->current_stock ?? 0),
-                ])
+                ->map(function ($variant) {
+                    $check = $variant->activeStockCheck->first();
+                    return [
+                        'variant_id' => $variant->id,
+                        'attribute' => optional(optional($variant->value)->attribute)->name,
+                        'value' => optional($variant->value)->value,
+                        'sku' => $variant->sku,
+                        'current_stock' => (int) ($variant->inventory?->current_stock ?? 0),
+                        // ✅ Per-variant check
+                        'stock_check' => $check ? [
+                            'is_flagged' => true,
+                            'check_id' => $check->id,
+                            'status' => $check->status,
+                            'flagged_by' => $check->flaggedBy->name,
+                            'flagged_at' => $check->flagged_at->toDateTimeString(),
+                        ] : ['is_flagged' => false],
+                    ];
+                })
                 ->values();
             $primary = $product->images->sortBy('created_at')->last();
             $baseData['image_url'] = $primary
@@ -472,7 +507,8 @@ class PosController extends Controller
                         $totalCost += ($take * $sLot->cost_price);
                         $sLot->decrement('remaining_qty', $take);
                         $remainingToFulfill -= $take;
-                        if ($remainingToFulfill <= 0) break;
+                        if ($remainingToFulfill <= 0)
+                            break;
                     }
 
                     // $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
@@ -522,7 +558,8 @@ class PosController extends Controller
                     $totalCost += ($take * $sLot->cost_price);
                     $sLot->decrement('remaining_qty', $take);
                     $remainingToFulfill -= $take;
-                    if ($remainingToFulfill <= 0) break;
+                    if ($remainingToFulfill <= 0)
+                        break;
                 }
 
                 $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;

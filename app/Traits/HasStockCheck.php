@@ -16,7 +16,7 @@ trait HasStockCheck
     public function activeStockCheck(): MorphMany
     {
         return $this->morphMany(StockCheck::class, 'checkable')
-                    ->where('status', 'active');
+                    ->whereIn('status', ['stock-check','inspecting','damaged']);
     }
     public function isFlagged(): bool
     {

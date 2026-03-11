@@ -164,35 +164,30 @@ class ProductController extends Controller
                 $typeQuery->where('name', 'like', "%{$productTypeFilter}%");
             });
         }
-
         // Filter by Color
         if ($colorFilter) {
             $query->whereHas('colors', function ($colorQuery) use ($colorFilter) {
                 $colorQuery->where('name', 'like', "%{$colorFilter}%");
             });
         }
-
         // Filter by Shape
         if ($shapeFilter) {
             $query->whereHas('shapes', function ($shapeQuery) use ($shapeFilter) {
                 $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
             });
         }
-
         // Filter by Brand
         if ($brandFilter) {
             $query->whereHas('brand', function ($brandQuery) use ($brandFilter) {
                 $brandQuery->where('name', 'like', "%{$brandFilter}%");
             });
         }
-
         // Filter by Supplier
         if ($supplierFilter) {
             $query->whereHas('supplier', function ($supplierQuery) use ($supplierFilter) {
                 $supplierQuery->where('name', 'like', "%{$supplierFilter}%");
             });
         }
-
         $paginator = $query->latest()->paginate($limit);
 
         $products = $paginator->getCollection()->map(function ($product) {
@@ -217,10 +212,8 @@ class ProductController extends Controller
                 'tax_rate' => optional($product->taxType)->rate,
                 'shape' => optional($product->shapes->first())->name,
                 'color' => optional($product->colors->first())->name,
-
                 // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
-
             $data['prices'] = $product->prices->map(fn($price) => [
                 'customer_type' => optional($price->customerType)->name,
                 'discount_rate' => optional($price->customerType)->discount_rate,
@@ -230,19 +223,13 @@ class ProductController extends Controller
             ]);
 
             // Replace everything from $check = $product->activeStockCheck->first(); onwards
-// down to the $productType = strtolower(...) line with this:
-
+            // down to the $productType = strtolower(...) line with this:
             // ─── Global stock check (product → variants → lots) ──────────
             $check = $product->activeStockCheck->first()
                 ?? $product->variants->flatMap->activeStockCheck->first()
                 ?? $product->articles->flatMap->activeLots->flatMap->activeStockCheck->first();
-            // $data['stock_check'] = $check ? [
-            //     'is_flagged' => true,
-            //     'check_id' => $check->id,
-            //     'flagged_by' => $check->flaggedBy->name,
-            //     'flagged_at' => $check->flagged_at->toDateTimeString(),
-            // ] : ['is_flagged' => false];
             $data['is_flagged'] = $check ? true : false;
+            // $data['stock-check-status'] = $check->status;
             $productType = strtolower(optional($product->type)->name);
 
             if ($productType === 'catalogue') {
@@ -266,7 +253,7 @@ class ProductController extends Controller
 
             if ($product->is_variant_product) {
                 $data['variants'] = $product->variants->map(function ($variant) {
-    
+
                     return [
                         'id' => $variant->id,
                         'sku' => $variant->sku,
@@ -862,6 +849,7 @@ class ProductController extends Controller
                     'stock_check' => $check ? [
                         'is_flagged' => true,
                         'check_id' => $check->id,
+                        'status' => $check->status,
                         'flagged_by' => $check->flaggedBy->name,
                         'flagged_at' => $check->flagged_at->toDateTimeString(),
                     ] : ['is_flagged' => false],
@@ -891,6 +879,7 @@ class ProductController extends Controller
                             'stock_check' => $check ? [
                                 'is_flagged' => true,
                                 'check_id' => $check->id,
+                                'status' => $check->status,
                                 'flagged_by' => $check->flaggedBy->name,
                                 'flagged_at' => $check->flagged_at->toDateTimeString(),
                             ] : ['is_flagged' => false],
@@ -903,6 +892,7 @@ class ProductController extends Controller
             $data['stock_check'] = $check ? [
                 'is_flagged' => true,
                 'check_id' => $check->id,
+                'status' => $check->status,
                 'flagged_by' => $check->flaggedBy->name,
                 'flagged_at' => $check->flagged_at->toDateTimeString(),
             ] : ['is_flagged' => false];
