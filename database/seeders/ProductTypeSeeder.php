@@ -15,6 +15,7 @@ class ProductTypeSeeder extends Seeder
         ProductType::insert([
             ['name' => 'Single', 'description' => 'Single items'],
             ['name' => 'Variable', 'description' => 'multi variant items'],
+            ['name' => 'Catalogue','description'=>'catalogue books'],
         ]);
     }
 }

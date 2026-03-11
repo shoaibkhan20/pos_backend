@@ -20,7 +20,6 @@ class UserSeeder extends Seeder
             'cnic' => '1234567894123', // Add CNIC field
             'password' => Hash::make('123456'),
         ]);
-        
         User::create([
             'name' => 'uzair',
             'email' => 'muhammaduzair2542@gmail.com',
@@ -34,6 +33,13 @@ class UserSeeder extends Seeder
             'password' =>Hash::make('123456'),
             'mobile' => '03001234531',
             'cnic' => '12345-6789012-3',
+        ]);
+        User::create([
+            'name' => 'Shahzaib',
+            'email' => 'shahzaib.mehfooz175@gmail.com',
+            'password' =>Hash::make('123456'),
+            'mobile' => '03001223531',
+            'cnic' => '12345-6349012-3',
         ]);
 
     }

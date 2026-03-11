@@ -15,6 +15,7 @@ class CategorySeeder extends Seeder
             ['name' => 'Electronics'],
             ['name' => 'Clothing'],
             ['name' => 'Groceries'],
+            ['name'=>'Wallpaper']
         ]);
     }
 }

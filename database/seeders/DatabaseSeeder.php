@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             TaxTypeSeeder::class,
             VariantAttributeSeeder::class,
             VariantValueSeeder::class,
+            CustomerTypeSeeder::class,
         ]);
     }
 }
