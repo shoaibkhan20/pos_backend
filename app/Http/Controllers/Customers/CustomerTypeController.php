@@ -23,7 +23,7 @@ class CustomerTypeController extends Controller
                     'id' => $type->id,
                     'name' => $type->name,
                     'created_by' => optional($type->creator)->name,
-                    'created_at' => $type->created_at->format('Y-m-d H:i:s'),
+                    'created_at' => $type->created_at?->format('Y-m-d H:i:s'),
                 ];
             });
 

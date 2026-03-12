@@ -14,10 +14,12 @@ class CustomerTypeSeeder extends Seeder
      */
     public function run(): void
     {
-        $type = CustomerType::insert([
-            ['name' => 'walk-in']
+        // ✅ create() returns the model instance with ->id
+        $type = CustomerType::create([
+            'name' => 'walk-in'
         ]);
-        Customer::insert([
+
+        Customer::create([
             'customer_type_id' => $type->id,
             'name' => 'Walk-in',
             'phone' => '0000000000',
