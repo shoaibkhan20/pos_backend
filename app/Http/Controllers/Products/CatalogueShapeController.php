@@ -29,7 +29,8 @@ class CatalogueShapeController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|unique:catalogue_shapes,name',
+            // 'name' => 'required|string|unique:catalogue_shapes,name',
+            'name' => 'required|string',
         ]);
 
         $shape = CatalogueShape::create($validated);

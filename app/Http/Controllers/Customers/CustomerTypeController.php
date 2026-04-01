@@ -38,7 +38,6 @@ class CustomerTypeController extends Controller
     public function dropdown()
     {
         $types = CustomerType::pluck('name');
-
         return response()->json([
             'success' => true,
             'message' => 'Customer types fetched successfully',
@@ -57,9 +56,7 @@ class CustomerTypeController extends Controller
             'description' => 'nullable|string',
             'discount_rate' => 'nullable|numeric|min:0|max:100',
         ]);
-
         $type = CustomerType::create($request->only('name', 'description', 'discount_rate'));
-
         return response()->json([
             'success' => true,
             'message' => 'Customer type created successfully',

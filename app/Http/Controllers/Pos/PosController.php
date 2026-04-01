@@ -552,7 +552,6 @@ class PosController extends Controller
 
                 $remainingToFulfill = $qty;
                 $totalCost = 0;
-
                 foreach ($stockLots as $sLot) {
                     $take = min($remainingToFulfill, $sLot->remaining_qty);
                     $totalCost += ($take * $sLot->cost_price);
@@ -561,9 +560,7 @@ class PosController extends Controller
                     if ($remainingToFulfill <= 0)
                         break;
                 }
-
                 $costPrice = $qty > 0 ? round($totalCost / $qty, 2) : 0;
-
                 SaleItem::create([
                     'sale_id' => $sale->id,
                     'itemable_id' => $variant->id,
@@ -663,9 +660,6 @@ class PosController extends Controller
             ], 400);
         }
     }
-
-
-
     // public function sell(Request $request)
     // {
     //     // =============================
@@ -899,7 +893,6 @@ class PosController extends Controller
     //         ],
     //     ]);
     // }
-
     public function sales()
     {
         $sales = Sale::with(['customer', 'items', 'payments.paymentOption', 'taxes'])->orderBy('id', 'desc')->get();

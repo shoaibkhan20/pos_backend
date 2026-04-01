@@ -13,6 +13,8 @@ class CustomerLedgerController extends Controller
     {
         $customer = Customer::with([
             'ledger',
+            'ledgerTransactions.sale.invoice',
+            'ledgerTransactions.payment',
             'sales' => function ($query) {
                 $query->orderBy('id', 'desc');
             },
@@ -105,7 +107,18 @@ class CustomerLedgerController extends Controller
                 'returns_summary' => $returnsSummary,
             ];
         }) ?? collect();
-
+        
+        $payments = $customer->ledgerTransactions?->map(function ($transaction) {
+            return [
+                'id' => $transaction->id,
+                'date' => $transaction->created_at?->format('Y-m-d H:i:s'),
+                'type' => $transaction->type,
+                'amount' => (float) $transaction->amount,
+                'balance_after' => (float) $transaction->balance_after,
+                // 'payment_method' => $transaction->payment?->payment_method,
+                // 'payment_date' => $transaction->payment?->payment_date?->format('Y-m-d'),
+            ];
+        }) ?? collect();
         return response()->json([
             'success' => true,
             'message' => 'Customer invoice ledger fetched successfully',
@@ -116,6 +129,7 @@ class CustomerLedgerController extends Controller
                 'phone' => $customer->phone,
                 'balance' => (float) ($customer->ledger?->balance ?? 0),
                 'ledger' => $ledger,
+                'payments' => $payments,
                 'summary' => [
                     'total_invoices' => $ledger->count(),
                     'total_amount' => $totalInvoicesAmount - $totalReturned,

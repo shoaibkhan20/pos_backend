@@ -43,6 +43,10 @@ class Customer extends Model
         return $this->hasOne(CustomerLedger::class, 'customer_id');
     }
 
+    public function ledgerTransactions()
+    {
+        return $this->hasMany(CustomerLedgerTransaction::class, 'customer_id')->orderBy('id', 'desc');
+    }
 
     // public function sales()
     // {

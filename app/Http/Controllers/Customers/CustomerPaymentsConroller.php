@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\DB;
 
 class CustomerPaymentsConroller extends Controller
 {
-
     public function payAllDues(Request $request, $customerId)
     {
         $request->validate([

@@ -79,7 +79,7 @@ class CatalogueColorController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => 'required|string|unique:catalogue_colors,name,' . $color->id,
+            'name' => 'required|string|unique:catalogue_colors,name',
             'hex_code' => 'nullable|string|regex:/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/',
         ]);
 

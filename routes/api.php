@@ -33,6 +33,8 @@ use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\Products\CatalogueColorController;
 use App\Http\Controllers\Products\CatalogueShapeController;
 use App\Http\Controllers\Reports\ReportsController;
+use App\Http\Controllers\Books\CatalogueBooksController;
+use App\Http\Controllers\Books\BookIssuesController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -159,4 +161,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/reports/pos-returns', [ReportsController::class, 'posReturnsReport']);
     Route::get('/reports/purchase-returns', [ReportsController::class, 'purchaseReturnsReport']);
     Route::get('/reports/salesman/{id}', [ReportsController::class, 'salesmanReport']);
+
+    // Catalogue Books (library lending)
+    Route::apiResource('catalogue-books', CatalogueBooksController::class);
+    // Book Issues (issue / return / lost)
+    Route::get('book-issues',                [BookIssuesController::class, 'index']);
+    Route::post('book-issues',               [BookIssuesController::class, 'store']);
+    Route::post('book-issues/search',         [BookIssuesController::class, 'findByTracking']); // ?tracking=BK-2026-000001
+    Route::get('book-issues/{id}',           [BookIssuesController::class, 'show']);
+    Route::patch('book-issues/{id}/return',  [BookIssuesController::class, 'returnBook']);
+    Route::patch('book-issues/{id}/lost',    [BookIssuesController::class, 'markLost']);
 });

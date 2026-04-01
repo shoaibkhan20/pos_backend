@@ -26,8 +26,8 @@ class ReturnPurchaseController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_item_id' => ['required', 'exists:purchase_items,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.reason' => ['required','string'],
-            'items.*.remarks' => ['nullable','string'],
+            'items.*.reason' => ['required', 'string'],
+            'items.*.remarks' => ['nullable', 'string'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
@@ -59,22 +59,20 @@ class ReturnPurchaseController extends Controller
 
                 // 2️⃣ Apply inventory impact based on item type
                 if ($purchaseItem->isVariant()) {
-                    // Variant product
                     StockMovement::create([
                         'variant_id' => $purchaseItem->itemable_id,
                         'quantity' => $item['quantity'],
                         'movement_type' => 'out',
-                        'reference_id' => $itemReturn,
+                        'reference_id' => $itemReturn->id,   // ✅ was: $itemReturn
                         'reference_type' => PurchaseItemReturn::class,
                     ]);
                 } else if ($purchaseItem->isProduct()) {
-                    $productId = $purchaseItem->itemable_id;
                     $variantId = $purchaseItem->itemable->defaultVariant->id;
                     StockMovement::create([
-                        'variant_id' => $variantId, 
+                        'variant_id' => $variantId,
                         'quantity' => $item['quantity'],
                         'movement_type' => 'out',
-                        'reference_id' => $itemReturn,
+                        'reference_id' => $itemReturn->id,   // ✅ was: $itemReturn
                         'reference_type' => PurchaseItemReturn::class,
                     ]);
                 } elseif ($purchaseItem->isCatalogueLot()) {

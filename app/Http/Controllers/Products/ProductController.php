@@ -589,12 +589,12 @@ class ProductController extends Controller
                         // ✅ EXACTLY ONE IMAGE PER ARTICLE
                         if ($request->hasFile("articles.$index.image")) {
                             $imageFile = $request->file("articles.$index.image");
-                            $path = $imageFile->store('products', 'public');
-                            $article->images()->create([
-                                'image_url' => $path,
-                                'display_order' => 0,
-                                'is_primary' => true,
-                            ]);
+                            // $path = $imageFile->store('products', 'public');
+                            // $article->images()->create([
+                            //     'image_url' => $path,
+                            //     'display_order' => 0,
+                            //     'is_primary' => true,
+                            // ]);
                         }
                         // ✅ Lots
                         foreach ($articleData['lots'] ?? [] as $lotData) {
@@ -977,7 +977,6 @@ class ProductController extends Controller
             'errors' => null,
         ]);
     }
-
     /**
      * Update editable fields of a CatalogProductArticleLot.
      * Quantity and stock-related fields are intentionally excluded.
@@ -991,9 +990,7 @@ class ProductController extends Controller
             'description' => 'nullable|string|max:255',
         ]);
         $lot = CatalogProductArticleLot::findOrFail($lotId);
-
         $lot->update($validated);
-
         return response()->json([
             'success' => true,
             'message' => 'Catalogue lot updated successfully',
@@ -1271,7 +1268,6 @@ class ProductController extends Controller
         $request->validate([
             'image_url' => 'required|string',
         ]);
-
         $product = Product::findOrFail($productId);
 
         // Strip full URL to get relative storage path (e.g. "products/abc.jpg")

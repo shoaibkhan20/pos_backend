@@ -56,12 +56,53 @@ class Product extends Model
     {
         return $this->belongsTo(Brand::class);
     }
+    // Product.php
 
-    public function supplier()
+    public function defaultSupplier()
     {
-        return $this->belongsTo(Supplier::class)->withTrashed();
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 
+    /**
+     * Dynamic supplier accessor — resolves from latest purchase first,
+     * then falls back to the default supplier.
+     */
+    public function getSupplierAttribute()
+    {
+        // 1️⃣ Check latest purchase for this product
+        $latestPurchaseItem = PurchaseItem::where('itemable_type', static::class)
+            ->where('itemable_id', $this->id)
+            ->whereHas('purchase.supplier')
+            ->with('purchase.supplier')
+            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->orderBy('purchases.invoice_date', 'desc')
+            ->select('purchase_items.*')
+            ->first();
+
+        if ($latestPurchaseItem?->purchase?->supplier) {
+            return $latestPurchaseItem->purchase->supplier;
+        }
+
+        // 2️⃣ Check latest purchase for product variants
+        $variantIds = $this->variants->pluck('id');
+
+        if ($variantIds->isNotEmpty()) {
+            $latestVariantPurchaseItem = PurchaseItem::where('itemable_type', ProductVariant::class)
+                ->whereIn('itemable_id', $variantIds)
+                ->whereHas('purchase.supplier')
+                ->with('purchase.supplier')
+                ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+                ->orderBy('purchases.invoice_date', 'desc')
+                ->select('purchase_items.*')
+                ->first();
+
+            if ($latestVariantPurchaseItem?->purchase?->supplier) {
+                return $latestVariantPurchaseItem->purchase->supplier;
+            }
+        }
+        // 3️⃣ Fallback to default supplier
+        return $this->getRelationValue('defaultSupplier');
+    }
     public function unit()
     {
         return $this->belongsTo(Unit::class);

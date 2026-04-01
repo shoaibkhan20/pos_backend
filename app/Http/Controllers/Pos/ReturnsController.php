@@ -123,12 +123,11 @@ class ReturnsController extends Controller
             'items.*.sale_item_id' => 'required|integer|exists:sale_items,id',
             'items.*.quantity' => 'required|integer|min:1',
             'customer_id' => 'nullable|integer|exists:customers,id',
-            'reason' => 'nullable|string|max:200',
+            'reason' => 'required|string|max:200',
             'refund_method' => 'nullable|string',
         ]);
 
         return DB::transaction(function () use ($validated) {
-
             /** ----------------------------------------
              * Load Sale with polymorphic items
              * ---------------------------------------- */
@@ -168,12 +167,13 @@ class ReturnsController extends Controller
             /** ----------------------------------------
              * Step 2: Create Return record
              * ---------------------------------------- */
-            $posReturn = PosReturn::create([
-                'sale_id' => $sale->id,
-                'customer_id' => $validated['customer_id'] ?? $sale->customer_id,
-                'total_amount' => $totalAmount,
-                'reason' => $validated['reason'] ?? null,
-            ]);
+            $posReturn = null;
+            // $posReturn = PosReturn::create([
+            //     'sale_id' => $sale->id,
+            //     'customer_id' => $validated['customer_id'] ?? $sale->customer_id,
+            //     'total_amount' => $totalAmount,
+            //     'reason' => $validated['reason'] ?? null,
+            // ]);
 
             Refund::create([
                 'return_id' => $posReturn->id,
