@@ -951,31 +951,77 @@ class ProductController extends Controller
 
     /**
      * Update the specified resource in storage.
-     * Only updates product name, description, and image.
+     * Updates product name, description, and prices.
      */
     public function update(Request $request, $id)
     {
         $product = Product::findOrFail($id);
+
         $validated = $request->validate([
-            'name' => 'sometimes|string|max:255',
+            'name'        => 'sometimes|string|max:255',
             'description' => 'sometimes|nullable|string',
+            // Prices — same shape as store()
+            'prices'                        => 'sometimes|nullable|array',
+            'prices.*.customer_type_id'     => 'required_with:prices|exists:customer_types,id',
+            'prices.*.price'                => 'required_with:prices|numeric|min:0',
+            'prices.*.effective_from'       => 'nullable|date',
+            'prices.*.effective_to'         => 'nullable|date|after_or_equal:prices.*.effective_from',
         ]);
-        Log::info($request);
+
         DB::beginTransaction();
-        /** -----------------------------
-         * ✅ Update product name & description
-         * ----------------------------- */
-        $product->update([
-            'name' => $validated['name'] ?? $product->name,
-            'description' => $validated['description'] ?? $product->description,
-        ]);
-        DB::commit();
-        return response()->json([
-            'success' => true,
-            'message' => 'Product updated successfully',
-            'data' => $product,
-            'errors' => null,
-        ]);
+
+        try {
+            /** ─────────────────────────────────────
+             * ✅ 1. Update core product fields
+             * ───────────────────────────────────── */
+            $product->update([
+                'name'        => $validated['name']        ?? $product->name,
+                'description' => $validated['description'] ?? $product->description,
+            ]);
+
+            /** ─────────────────────────────────────
+             * ✅ 2. Sync prices
+             *
+             * Strategy: delete all existing price rows for this product,
+             * For each entry in prices[]:
+             *  - Find existing row by (product_id + customer_type_id)
+             *  - If found  → update price / effective dates in place
+             *  - If not    → create a new row
+             *
+             * If `prices` key is absent from the request, prices are left untouched.
+             * ───────────────────────────────────── */
+            if ($request->has('prices') && !empty($validated['prices'])) {
+                foreach ($validated['prices'] as $p) {
+                    ProductPrice::updateOrCreate(
+                        // 🔑 Lookup key — unique per product + customer type
+                        [
+                            'product_id'       => $product->id,
+                            'customer_type_id' => $p['customer_type_id'],
+                        ],
+                        // 📝 Fields to set on create OR update
+                        [
+                            'price'          => $p['price'],
+                            'effective_from' => $p['effective_from'] ?? null,
+                            'effective_to'   => $p['effective_to']   ?? null,
+                        ]
+                    );
+                }
+            }
+
+            DB::commit();
+
+            return $this->show($id, 'Product updated successfully');
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Product update failed', ['id' => $id, 'error' => $e->getMessage()]);
+            return response()->json([
+                'success' => false,
+                'message' => 'Product update failed: ' . $e->getMessage(),
+                'data'    => null,
+                'errors'  => null,
+            ], 500);
+        }
     }
     /**
      * Update editable fields of a CatalogProductArticleLot.

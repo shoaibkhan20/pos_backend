@@ -306,8 +306,6 @@ class PurchaseController extends Controller
                     $totalAmount += ($qty * $unitPrice);
                     continue;
                 }
-
-
                 $product = Product::findOrFail($item['product_id']);
                 // Always resolve a variant if not provided
                 if (!$variantId) {

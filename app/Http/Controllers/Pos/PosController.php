@@ -416,6 +416,7 @@ class PosController extends Controller
             'items.*.borrow' => 'nullable|array',
             'items.*.borrow.item_name' => 'required_if:items.*.product_type,borrowed|string|max:255',
             'items.*.borrow.supplier_name' => 'nullable|string|max:255',
+            'items.*.borrow.purchase_price' => 'required|numeric|min:1',
 
             'items.*.quantity' => 'required|numeric|min:1',
             'items.*.price' => 'required|numeric|min:0',
@@ -470,7 +471,7 @@ class PosController extends Controller
                         'itemable_type' => BorrowItem::class,
                         'quantity' => $qty,
                         'unit_price' => $price,
-                        'cost_price' => 0,
+                        'cost_price' => $item['borrow']['purchase_price'],
                         'tax_rate' => $item['tax_rate'] ?? 0,
                         'tax_amount' => $itemTaxAmount,
                         'total_price' => $itemTotal,

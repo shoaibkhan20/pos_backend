@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PurchaseItem;
 use App\Models\Supplier;
 use App\Models\SupplierAccount;
+use App\Models\SupplierAccountTransaction;
 use Illuminate\Http\Request;
 
 class SupplierLedgerController extends Controller
@@ -140,7 +141,10 @@ class SupplierLedgerController extends Controller
     public function supplierInvoiceLedger($supplierId)
     {
         $supplier = Supplier::with([
-            'account',
+            'account.transactions' => function ($query) {
+                // Load all transactions; we'll filter by type in PHP
+                $query->with('payment')->orderBy('created_at')->orderBy('id');
+            },
             'purchases' => function ($query) {
                 $query->orderBy('id', 'desc');
             },
@@ -256,22 +260,39 @@ class SupplierLedgerController extends Controller
             ];
         }) ?? [];
 
+        // ─── Payments: credit-type SupplierAccountTransactions ───────────────
+        $paymentTransactions = $supplier->account
+            ?->transactions
+            ?->filter(fn($t) => strtolower($t->type) === SupplierAccountTransaction::TYPE_CREDIT)
+            ?? collect();
+
+        $payments = $paymentTransactions->map(fn($t) => [
+            'id'   => $t->id,
+            'date'     => optional($t->payment?->payment_date
+                                    ? \Carbon\Carbon::parse($t->payment->payment_date)
+                                    : $t->created_at)->format('Y-m-d'),
+            'type'             => $t->type,
+            'amount'           => (float) $t->amount,
+            'balance_after'    => (float) $t->balance_after,
+            'notes'            => $t->payment?->notes ?? $t->remarks ?? null,
+        ])->values();
+
         return response()->json([
             'success' => true,
             'message' => 'Supplier invoice ledger fetched successfully',
             'data' => [
-                'id' => $supplier->id,
-                'name' => $supplier->name,
-                'email' => $supplier->email,
-                'phone' => $supplier->phone,
-                'balance' => (float) ($supplier->account->balance ?? 0),
-                'ledger' => $ledger,
+                'id'      => $supplier->id,
+                'name'    => $supplier->name,
+                'email'   => $supplier->email,
+                'phone'   => $supplier->phone,
+                'balance' => (float) ($supplier->account?->balance ?? 0),
+                'ledger'  => $ledger,
+                'payments' => $payments,
                 'summary' => [
-                    'total_invoices' => $supplier->purchases?->count() ?? 0,
-                    'total_received' => $supplier->purchases?->sum(
-                        fn($p) => $p->payments?->where('type', 'credit')->sum('amount') ?? 0
-                    ) ?? 0,
-                    'total_due' => $supplier->purchases?->sum('due_amount') ?? 0,
+                    'total_invoices'  => $supplier->purchases?->count() ?? 0,
+                    'total_received'  => $paymentTransactions->sum('amount'),
+                    'total_due'       => $supplier->purchases?->sum('due_amount') ?? 0,
+                    'payments_count'  => $paymentTransactions->count(),
                 ],
             ],
             'errors' => null,
