@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Products;
 
 use App\Http\Controllers\Controller;
+use App\Http\Services\SupplierLedgerService;
 use App\Models\BatchVariant;
 use App\Models\CatalogProductArticle;
 use App\Models\CatalogProductArticleLot;
@@ -17,7 +18,10 @@ use App\Models\ProductImage;
 use App\Models\ProductPrice;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
+use App\Models\Purchase;
+use App\Models\PurchaseItem;
 use App\Models\StockLot;
+use App\Models\SupplierAccount;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
@@ -30,6 +34,13 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 class ProductController extends Controller
 {
+    protected SupplierLedgerService $ledgerService;
+
+    public function __construct(SupplierLedgerService $ledgerService)
+    {
+        $this->ledgerService = $ledgerService;
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -683,6 +694,118 @@ class ProductController extends Controller
                 'lot_number' => $validated['lot_number'] ?? null,
             ]);
         }
+        // ─────────────────────────────────────────────────────────────────
+        // ✅ AUTO-PURCHASE RECORD
+        // Create a Purchase + PurchaseItem(s) to track the initial stock as
+        // a purchase — mirrors PurchaseController::store() exactly.
+        // Only created when the product has a supplier AND purchase_price > 0.
+        // ─────────────────────────────────────────────────────────────────
+        $supplierId    = $validated['supplier_id'] ?? null;
+        $purchasePrice = (float) ($validated['purchase_price'] ?? 0);
+
+        if ($supplierId && $purchasePrice > 0) {
+            // 1) Header — one Purchase per product creation
+            $purchase = Purchase::create([
+                'supplier_id'    => $supplierId,
+                'invoice_no'     => null,
+                'invoice_date'   => now()->toDateString(),
+                'total_amount'   => 0,
+                'due_amount'     => 0,
+                'status'         => 'received',  // stock is in-hand immediately
+                'payment_status' => 'due',
+                'notes'          => 'Auto-created on product addition',
+            ]);
+
+            $totalPurchaseAmount = 0;
+
+            // 2) Line items — shape depends on product type
+            if (strtolower($productType->name) === 'catalogue') {
+                // One PurchaseItem per catalogue article lot
+                foreach ($product->articles()->with('activeLots')->get() as $article) {
+                    foreach ($article->activeLots as $lot) {
+                        $lineTotal = $lot->quantity * $purchasePrice;
+                        PurchaseItem::create([
+                            'purchase_id'       => $purchase->id,
+                            'itemable_type'     => CatalogProductArticleLot::class,
+                            'itemable_id'       => $lot->id,
+                            'batch_id'          => null,
+                            'quantity'          => $lot->quantity,
+                            'received_quantity'  => $lot->quantity, // already received
+                            'tax_percent'       => $validated['applicable_tax'] ?? 0,
+                            'status'            => 'received',
+                        ]);
+                        $totalPurchaseAmount += $lineTotal;
+                    }
+                }
+            } elseif ($validated['is_variant_product']) {
+                // One PurchaseItem per variant with quantity
+                foreach ($validated['variants'] as $v) {
+                    if (empty($v['quantity'])) continue;
+
+                    // Resolve the variant model we just created
+                    $variantValue = VariantValue::find($v['variant_value_id']);
+                    $autoSku = strtoupper($product->sku_prefix . '-' . Str::slug($variantValue?->value ?? 'VARIANT', '-'));
+                    $variant = ProductVariant::where('product_id', $product->id)
+                        ->where('sku', $autoSku)
+                        ->first();
+
+                    if (!$variant) continue;
+
+                    $lineTotal = $v['quantity'] * $purchasePrice;
+                    PurchaseItem::create([
+                        'purchase_id'       => $purchase->id,
+                        'itemable_type'     => ProductVariant::class,
+                        'itemable_id'       => $variant->id,
+                        'batch_id'          => null,
+                        'quantity'          => $v['quantity'],
+                        'received_quantity'  => $v['quantity'],
+                        'tax_percent'       => $validated['applicable_tax'] ?? 0,
+                        'status'            => 'received',
+                    ]);
+                    $totalPurchaseAmount += $lineTotal;
+                }
+            } else {
+                // Single / simple product — use the auto-created default variant
+                $qty     = $validated['quantity'] ?? 0;
+                $variant = $product->variants()->first();
+
+                if ($variant && $qty > 0) {
+                    PurchaseItem::create([
+                        'purchase_id'       => $purchase->id,
+                        'itemable_type'     => ProductVariant::class,
+                        'itemable_id'       => $variant->id,
+                        'batch_id'          => null,
+                        'quantity'          => $qty,
+                        'received_quantity'  => $qty,
+                        'tax_percent'       => $validated['applicable_tax'] ?? 0,
+                        'status'            => 'received',
+                    ]);
+                    $totalPurchaseAmount = $qty * $purchasePrice;
+                }
+            }
+            // 3) Finalise purchase totals
+            $purchase->update([
+                'total_amount' => $totalPurchaseAmount,
+                'due_amount'   => $totalPurchaseAmount,
+            ]);
+
+            // 4) Supplier ledger debit (we owe the supplier this amount)
+            if ($totalPurchaseAmount > 0) {
+                $account = SupplierAccount::firstOrCreate(
+                    ['supplier_id' => $supplierId],
+                    ['balance'     => 0]
+                );
+                $this->ledgerService->debit(
+                    $account,
+                    $totalPurchaseAmount,
+                    $purchase->id,
+                    null,
+                    'Initial stock purchase — ' . $product->name
+                );
+            }
+        }
+        // ─────────────────────────────────────────────────────────────────
+
         DB::commit();
         return $this->formatResponse($product->id, 'Product Created Successfully');
     }

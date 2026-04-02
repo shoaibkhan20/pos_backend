@@ -45,7 +45,7 @@ class InvoiceController extends Controller
                 'customer_type' => $sale->customer->type->name ?? '-',
                 'total_amount' => $grand,
                 'total_paid' => $paid,
-                'balance' => $grand - $paid,
+                'balance' => max($grand - $paid, 0),
                 'products' => $sale->items->map(function ($item) {
                     return $item->displayName();
                 }),

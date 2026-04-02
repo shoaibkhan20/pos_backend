@@ -18,7 +18,7 @@ class Sale extends Model
         'status',
     ];
     protected $casts = [
-        'sale_date' => 'date'
+        // 'sale_date' => 'date'
     ];
 
     public function items()

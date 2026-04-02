@@ -12008,7 +12008,7 @@ namespace App\Models {
      * @property \Illuminate\Support\Carbon|null $created_at
      * @property mixed $status
      * @property mixed $payment_method
-     * @property \Illuminate\Support\Carbon $sale_date
+     * @property string $sale_date
      * @property float $grand_total
      * @property float $discount_amount
      * @property float $total_amount
