@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\CatalogProductArticleLot;
+use Carbon\Carbon;
 use App\Models\Customer;
 use App\Models\CustomerType;
 use App\Models\Expense;
@@ -97,7 +98,7 @@ class DashboardController extends Controller
     {
         $monthlySales = Sale::whereYear('sale_date', $year)
             ->get()
-            ->groupBy(fn($sale) => $sale->sale_date->format('n'))
+            ->groupBy(fn($sale) => Carbon::parse($sale->sale_date)->format('n'))
             ->map(fn($sales) => round($sales->sum('grand_total'), 2));
 
         $monthNames = [
@@ -137,7 +138,7 @@ class DashboardController extends Controller
         $sales = Sale::with('customer.type')
             ->where('sale_date', '>=', $fromDate)
             ->get()
-            ->groupBy(fn($sale) => $sale->sale_date->format('Y-m-d'));
+            ->groupBy(fn($sale) => Carbon::parse($sale->sale_date)->format('Y-m-d'));
 
         // Generate data for each of the last 30 days
         return collect(range(0, 29))->map(function ($daysAgo) use ($sales, $customerTypes) {

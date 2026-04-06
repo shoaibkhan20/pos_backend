@@ -18,7 +18,7 @@ class Sale extends Model
         'status',
     ];
     protected $casts = [
-        // 'sale_date' => 'date'
+        // 'sale_date' => 'date'  // Intentionally left uncasted — casting via UTC shifts date 1 day back in local timezone (PKT)
     ];
 
     public function items()

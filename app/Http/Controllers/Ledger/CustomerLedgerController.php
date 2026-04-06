@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Ledger;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Psy\Command\WhereamiCommand;
 
 class CustomerLedgerController extends Controller
 {
@@ -96,7 +98,7 @@ class CustomerLedgerController extends Controller
                 ->all() ?? [];
 
             return [
-                'invoice_date' => $sale->sale_date?->format('Y-m-d'),
+                'invoice_date' => $sale->sale_date ? Carbon::parse($sale->sale_date)->format('Y-m-d') : null,
                 'invoice_number' => $sale->invoice?->invoice_number,
                 'total_amount' => $invoiceTotal,
                 'received_payment' => $paymentsTotal,

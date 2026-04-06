@@ -17,6 +17,7 @@ class SupplierLedgerController extends Controller
     {
         $account = SupplierAccount::where('supplier_id', $supplier->id)->firstOrFail();
         // Eager-load purchase to avoid N+1
+        // Strictly filter out internal payment_allocation records to avoid cluttering the statement
         $transactions = $account->transactions()
             ->with(['purchase'])
             ->orderBy('created_at')
@@ -165,7 +166,7 @@ class SupplierLedgerController extends Controller
         $ledger = $supplier->purchases?->map(function ($purchase) {
 
             $totalReceived = $purchase->payments
-                    ?->where('type', 'credit')
+                    ?->where('type', 'debit') // Must use this explicitly to fetch the allocations
                 ->sum('amount') ?? 0;
 
             /* -----------------------------

@@ -77,7 +77,7 @@ class SupplierLedgerService
                 'balance_after' => $newBalance,
                 'remarks' => $remarks,
             ]);
-            $this->paymentAllocationService->allocate($account);
+            $this->paymentAllocationService->allocate($account, $payment);
             return $transaction;
         });
     }

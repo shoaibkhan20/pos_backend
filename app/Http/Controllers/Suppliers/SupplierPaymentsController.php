@@ -82,7 +82,6 @@ class SupplierPaymentsController extends Controller
             ['supplier_id' => $validated['supplier_id']],
             ['balance' => 0] // initial balance
         );
-
         // Create payment record
         $payment = SupplierPayment::create([
             'supplier_account_id' => $account->id,

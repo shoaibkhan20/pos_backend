@@ -35,6 +35,7 @@ use App\Http\Controllers\Products\CatalogueShapeController;
 use App\Http\Controllers\Reports\ReportsController;
 use App\Http\Controllers\Books\CatalogueBooksController;
 use App\Http\Controllers\Books\BookIssuesController;
+use App\Http\Controllers\Testing\TestingResetController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -48,6 +49,10 @@ Route::middleware(['auth:sanctum'])->group(function () {
         return response()->json(['success' => true]);
     });
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+    // TESTING ONLY — Remove before production
+    Route::delete('/testing/reset-sales',     [TestingResetController::class, 'resetSales']);
+    Route::delete('/testing/reset-purchases', [TestingResetController::class, 'resetPurchases']);
+
     // Dashboard Statistics
     Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -56,7 +61,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/users/{id}', [UserController::class, 'show']);
     Route::patch('/users/{id}', [UserController::class, 'update']);
     Route::delete('/users/{id}', [UserController::class, 'destroy']);
-    // ✅ Static routes FIRST (before any {id} routes)
+    // Static routes FIRST (before any {id} routes)
     Route::get('users/trashed', [UserController::class, 'trashedUsers']);
     Route::post('users/{id}/restore', [UserController::class, 'restore']);
     Route::delete('users/{id}/force', [UserController::class, 'forceDelete']);

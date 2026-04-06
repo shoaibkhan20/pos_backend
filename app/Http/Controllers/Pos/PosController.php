@@ -416,7 +416,7 @@ class PosController extends Controller
             'items.*.borrow' => 'nullable|array',
             'items.*.borrow.item_name' => 'required_if:items.*.product_type,borrowed|string|max:255',
             'items.*.borrow.supplier_name' => 'nullable|string|max:255',
-            'items.*.borrow.purchase_price' => 'required|numeric|min:1',
+            'items.*.borrow.purchase_price' => 'required_if:items.*.product_type,borrowed|numeric|min:1',
 
             'items.*.quantity' => 'required|numeric|min:1',
             'items.*.price' => 'required|numeric|min:0',
@@ -615,30 +615,72 @@ class PosController extends Controller
                 ]);
             }
             $sale->update([
-                'status' => $paidAmount == 0
-                    ? 'unpaid'
-                    : ($paidAmount < $grandTotal ? 'partial' : 'paid'),
                 'payment_method' => count(array_unique($methods)) === 1
                     ? ($methods[0] ?? 'none')
                     : 'multiple',
             ]);
+
             /* =============================
-             | LEDGER
+             | LEDGER & STATUS UPDATE
              ============================= */
             if ($customer) {
-                $balanceChange = $grandTotal - $paidAmount;
-                if ($balanceChange != 0) {
-                    $ledger = CustomerLedger::firstOrCreate(['customer_id' => $customer->id]);
-                    $ledger->balance += $balanceChange;
-                    $ledger->save();
-                    CustomerLedgerTransaction::create([
-                        'customer_id' => $customer->id,
+                $ledger = CustomerLedger::firstOrCreate(['customer_id' => $customer->id]);
+                $preSaleBalance = (float) $ledger->balance;
+                
+                // 1) Evaluate Advance
+                $advanceAvailable = $preSaleBalance < 0 ? abs($preSaleBalance) : 0;
+                
+                // 2) How much of the UNPAID portion can be covered by advance?
+                $unpaidPortion = max(0, $grandTotal - $paidAmount);
+                $coveredByAdvance = min($advanceAvailable, $unpaidPortion);
+
+                // 3) Create SalePayment for the advance portion
+                // (The cash portion $paidAmount was already handled in the payments loop above)
+                if ($coveredByAdvance > 0) {
+                    SalePayment::create([
                         'sale_id' => $sale->id,
-                        'type' => $balanceChange > 0 ? 'debit' : 'credit',
-                        'amount' => abs($balanceChange),
-                        'balance_after' => $ledger->balance,
+                        'payment_method' => 'advance_allocation',
+                        'amount' => $coveredByAdvance,
+                        'received_by' => auth()->id(),
+                        'payment_date' => now(),
                     ]);
                 }
+
+                // 4) Update Sale Status
+                $totalEffectivePayments = $paidAmount + $coveredByAdvance;
+                
+                if ($totalEffectivePayments <= 0) {
+                    $status = 'unpaid';
+                } elseif ($totalEffectivePayments >= $grandTotal) {
+                    $status = 'paid';
+                } else {
+                    $status = 'partial';
+                }
+                
+                $sale->update(['status' => $status]);
+
+                // 5) Ledger Net Balance Math
+                $balanceChange = $grandTotal - $paidAmount;
+                if ($balanceChange != 0) {
+                    $ledger->balance += $balanceChange;
+                    $ledger->save();
+
+                    // Log the net change into ledger history so the statement is accurate
+                    // CustomerLedgerTransaction::create([
+                    //     'customer_id'   => $customer->id,
+                    //     'sale_id'       => $sale->id,
+                    //     'type'          => $balanceChange > 0 ? 'debit' : 'credit',
+                    //     'amount'        => abs($balanceChange),
+                    //     'balance_after' => $ledger->balance,
+                    // ]);
+                }
+            } else {
+                // Walk-in customer: just use the raw paid amount for status
+                $sale->update([
+                    'status' => $paidAmount == 0
+                        ? 'unpaid'
+                        : ($paidAmount < $grandTotal ? 'partial' : 'paid'),
+                ]);
             }
             /* =============================
              | INVOICE

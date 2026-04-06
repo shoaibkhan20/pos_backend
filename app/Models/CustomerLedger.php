@@ -9,7 +9,6 @@ class CustomerLedger extends Model
 {
     use LogsActivity;
     protected $fillable = ['customer_id', 'balance'];
-
     /**
      * Balance semantics:
      *   positive => customer credit (you owe the customer)

@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use App\Models\SupplierAccountTransaction;
 use Carbon\Carbon;
 
 class PurchaseController extends Controller
@@ -54,7 +55,7 @@ class PurchaseController extends Controller
         $data = $purchases->map(function ($purchase) {
             // Calculate upfront payment used
             $usedPayment = $purchase->payments
-                ->where('type', 'credit')
+                ->whereIn('type', ['credit','debit'])
                 ->sum('amount');
             $pendingPayment = $purchase->due_amount;
 
@@ -369,28 +370,20 @@ class PurchaseController extends Controller
             // -----------------------------------
             // 6) HANDLE DUE AMOUNT CALCULATION
             // -----------------------------------
-            // if ($account->balance < 0) {
-            //     $purchase->refresh(); // get updated due_amount from ledger allocation
-            //     if ($purchase->due_amount <= 0) {
-            //         $purchase->update(['payment_status' => 'paid', 'due_amount' => 0]);
-            //     } elseif ($purchase->due_amount < $totalAmount) {
-            //         $purchase->update(['payment_status' => 'partial']);
+            // if ($totalPayments > 0) {
+            //     if ($totalPayments < $totalAmount) {
+            //         $due = $totalAmount - $totalPayments;
+            //         $purchase->update(['due_amount' => $due, 'payment_status' => 'partial']);
+            //     } elseif ($totalPayments == $totalAmount) {
+            //         $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
+            //     } else {
+            //         // Overpayment → supplier advance credit already in ledger
+            //         $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
             //     }
+            // } else {
+            //     $due = $totalAmount;
+            //     $purchase->update(['due_amount' => $due, 'payment_status' => 'due']);
             // }
-            if ($totalPayments > 0) {
-                if ($totalPayments < $totalAmount) {
-                    $due = $totalAmount - $totalPayments;
-                    $purchase->update(['due_amount' => $due, 'payment_status' => 'partial']);
-                } elseif ($totalPayments == $totalAmount) {
-                    $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
-                } else {
-                    // Overpayment → supplier advance credit already in ledger
-                    $purchase->update(['due_amount' => 0, 'payment_status' => 'paid']);
-                }
-            } else {
-                $due = $totalAmount;
-                $purchase->update(['due_amount' => $due, 'payment_status' => 'due']);
-            }
 
             DB::commit();
 
@@ -613,6 +606,8 @@ class PurchaseController extends Controller
             // Update purchase totals
             $purchaseAmount = $stockQty * ($validated['purchase_price'] ?? 0);
             $purchase->increment('total_amount', $purchaseAmount);
+            $purchase->increment('due_amount', $purchaseAmount);
+
             // -----------------------------------
             // SUPPLIER ACCOUNT / LEDGER SETUP
             // -----------------------------------
@@ -620,26 +615,74 @@ class PurchaseController extends Controller
                 ['supplier_id' => $supplier_id],
                 ['balance' => 0]
             );
-            if($account->balance >= 0){
-                $purchase->increment('due_amount', $purchaseAmount);
-            }else if($account->balance < 0){
-                if(abs($account->balance) > $purchaseAmount){
-                    $purchase->update(['due_amount' => 0,'payment_status','paid']);
-                }else{
-                    $purchase->update(['due_amount' => $purchaseAmount + $account->balance,'payment_status','partial']);
-                }
+
+            // Snapshot balance BEFORE debit() mutates it.
+            // debit() will add $purchaseAmount to balance, so reading it after
+            // would give the wrong (already-reduced) advance figure.
+            $balanceBeforeDebit = (float) $account->balance;
+            $effectiveCredit = 0;
+            if($balanceBeforeDebit < 0){
+                $effectiveCredit = min(abs($balanceBeforeDebit) , $purchaseAmount);
+                 SupplierAccountTransaction::create([
+                        'supplier_account_id' => $account->id,
+                        'supplier_payment_id' => null,
+                        'purchase_id'         => $purchase->id,
+                        'type'                => 'debit', // MUST BE adjustment to avoid double-counting debits
+                        'amount'              => $effectiveCredit,
+                        'balance_after'       => $account->balance,
+                        'remarks'             => 'payment_allocation',
+                    ]);
+            }
+            if ($purchaseAmount > 0) {
+                $newBalance = $account->balance + $purchaseAmount;
+            $account->balance = $newBalance;
+            $account->save();
+                // $this->ledgerService->debit(
+                //     $account,
+                //     $purchaseAmount,
+                //     $purchase->id,
+                //     null,
+                //     'Amount used for purchase'
+                // );
             }
 
-            // clean payment strucutre first credit then debit if amount is used form the ledger 
-            if ($purchaseAmount > 0) {
-                $this->ledgerService->debit(
-                    $account,
-                    $purchaseAmount,
-                    $purchase->id,
-                    null,
-                    'Amount used for purchase'
-                );
+            // -----------------------------------
+            // RECALCULATE PAYMENT STATUS
+            // -----------------------------------
+            $purchase->refresh();
+
+            // Credits explicitly linked to this purchase (upfront payment sent in store())
+            $purchaseCredited = $purchase->payments()
+                ->where('type', 'credit')
+                ->sum('amount');
+
+            if ($purchaseCredited > 0) {
+                // Upfront payment was tied directly to this purchase — use it as-is
+                $effectiveCredit = (float) $purchaseCredited;
+            } else {
+                // No purchase-specific credit — check for supplier advance using
+                // the PRE-DEBIT balance (before this purchase's liability was added).
+                // balance < 0  → supplier has advance available
+                // balance >= 0 → no advance
+                $supplierAdvance = $balanceBeforeDebit < 0 ? abs($balanceBeforeDebit) : 0;
+                $effectiveCredit = min($supplierAdvance, $purchase->total_amount);
             }
+
+            if ($effectiveCredit <= 0) {
+                $paymentStatus = 'due';
+                $dueAmount     = $purchase->total_amount;
+            } elseif ($effectiveCredit >= $purchase->total_amount) {
+                $paymentStatus = 'paid';
+                $dueAmount     = 0;
+            } else {
+                $paymentStatus = 'partial';
+                $dueAmount     = round($purchase->total_amount - $effectiveCredit, 2);
+            }
+
+            $purchase->update([
+                'due_amount'     => $dueAmount,
+                'payment_status' => $paymentStatus,
+            ]);
         });
         return response()->json([
             'message' => 'Purchase item receiving recorded successfully',
