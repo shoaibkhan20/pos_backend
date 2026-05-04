@@ -22,8 +22,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // Your middleware
         $middleware->alias([
             'auth' => AuthenticateAPI::class,
-            // Register token cache before Sanctum auth
-            'cache.sanctum' => \App\Http\Middleware\CacheSanctumToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -3,204 +3,230 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\CatalogProductArticleLot;
-use Carbon\Carbon;
-use App\Models\Customer;
 use App\Models\CustomerType;
-use App\Models\Expense;
-use App\Models\Inventory;
-use App\Models\Purchase;
-use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    /**
+     * Dashboard statistics endpoint.
+     * Cached for 15 minutes to avoid repeated heavy aggregations.
+     */
     public function statistics()
     {
-        $currency = Setting::where('key', 'currency')->value('value') ?? 'PKR';
-        $currentYear = now()->year;
-        $last30Days = now()->subDays(29)->startOfDay();
+        $data = Cache::remember('dashboard_statistics', 60 * 15, function () {
+            $currency = Setting::where('key', 'currency')->value('value') ?? 'PKR';
+            $currentYear = now()->year;
+            $last30Days = now()->subDays(29)->startOfDay();
+
+            return [
+                'dashboard_summary'          => $this->getDashboardSummary($currency),
+                'sales_this_year'            => $this->getYearlySales($currentYear),
+                'sales_last_30_days'         => $this->getLast30DaysSales($last30Days),
+                'top_products'               => $this->getTopSellingProducts($last30Days),
+                'expenses_last_30_days'      => $this->getTotalExpenses($last30Days),
+                'new_customers_last_30_days' => $this->getNewCustomersCount($last30Days),
+            ];
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Statistics fetched successfully',
-            'data' => [
-                'dashboard_summary' => $this->getDashboardSummary($currency),
-                'sales_this_year' => $this->getYearlySales($currentYear),
-                'sales_last_30_days' => $this->getLast30DaysSales($last30Days),
-                'top_products' => $this->getTopSellingProducts($last30Days),
-                'expenses_last_30_days' => $this->getTotalExpenses($last30Days),
-                'new_customers_last_30_days' => $this->getNewCustomersCount($last30Days),
-            ],
+            'data'    => $data,
         ]);
     }
 
     /**
-     * Get dashboard summary statistics
+     * Get dashboard summary statistics.
+     *
+     * OPTIMIZED: All calculations performed in SQL.
+     * BEFORE: Loaded every Inventory row + Variant + Product + Prices into RAM (~hundreds of MB).
+     * AFTER:  6 lightweight SQL queries returning single scalar values (~few KB).
      */
     private function getDashboardSummary(string $currency): array
     {
-        // Total purchase and sales
-        $totalPurchase = Purchase::sum('total_amount');
-        $totalSales = Sale::sum('grand_total');
+        // ── Purchase totals (single query for both metrics) ──
+        $purchaseStats = DB::table('purchases')
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total_purchase')
+            ->selectRaw("COALESCE(SUM(CASE WHEN payment_status IN ('unpaid', 'partial') THEN due_amount ELSE 0 END), 0) as purchase_due")
+            ->first();
 
-        // Purchase due amount
-        $purchaseDue = Purchase::whereIn('payment_status', ['unpaid', 'partial'])
-            ->sum('due_amount');
+        // ── Total sales ──
+        $totalSales = DB::table('sales')->sum('grand_total');
 
-        // Invoice due calculation
-        $invoiceDue = $this->calculateInvoiceDue();
+        // ── Invoice due (SQL JOIN instead of loading all pending Sale models) ──
+        $invoiceDue = DB::table('sales as s')
+            ->leftJoin(
+                DB::raw('(SELECT sale_id, SUM(amount) as total_paid FROM sale_payments GROUP BY sale_id) sp'),
+                'sp.sale_id', '=', 's.id'
+            )
+            ->whereIn('s.status', ['pending', 'partial'])
+            ->selectRaw('GREATEST(0, COALESCE(SUM(s.grand_total), 0) - COALESCE(SUM(sp.total_paid), 0)) as due')
+            ->value('due');
 
-        // Inventory value - sum of (stock * price) for each variant
-        $inventoryValue = Inventory::with(['variant.product.prices'])
-            ->get()
-            ->sum(function ($inventory) {
-                $price = optional($inventory->variant->product->prices->first())->price ?? 0;
-                return $inventory->current_stock * $price;
-            });
+        // ── Inventory value (SQL JOIN instead of loading ALL Inventory + Variant + Product + Prices) ──
+        // This was the WORST memory offender — previously loaded entire inventory graph into PHP.
+        $inventoryValue = DB::table('inventories as i')
+            ->join('product_variants as pv', 'pv.id', '=', 'i.variant_id')
+            ->leftJoin(
+                DB::raw('(
+                    SELECT pp1.product_id, pp1.price
+                    FROM product_prices pp1
+                    INNER JOIN (
+                        SELECT product_id, MIN(id) as min_id
+                        FROM product_prices
+                        GROUP BY product_id
+                    ) pp2 ON pp1.id = pp2.min_id
+                ) pp'),
+                'pp.product_id', '=', 'pv.product_id'
+            )
+            ->selectRaw('COALESCE(SUM(i.current_stock * COALESCE(pp.price, 0)), 0) as total_value')
+            ->value('total_value');
 
-        // Total stock count
-        $numberOfStock = Inventory::sum('current_stock');
-        $catalogueStock = CatalogProductArticleLot::where('is_active',true)->sum('quantity');
+        // ── Stock counts (already lightweight, switched to query builder) ──
+        $numberOfStock  = DB::table('inventories')->sum('current_stock');
+        $catalogueStock = DB::table('catalog_product_article_lots')
+            ->where('is_active', true)
+            ->sum('quantity');
 
         return [
-            'total_purchase' => round($totalPurchase, 2),
-            'total_sales' => round($totalSales, 2),
-            'purchase_due' => round($purchaseDue, 2),
-            'invoice_due' => round($invoiceDue, 2),
-            'inventory_value' => round($inventoryValue, 2),
-            'number_of_stock' => (int) $numberOfStock + $catalogueStock,
-            'currency' => $currency,
+            'total_purchase'  => round((float) $purchaseStats->total_purchase, 2),
+            'total_sales'     => round((float) $totalSales, 2),
+            'purchase_due'    => round((float) $purchaseStats->purchase_due, 2),
+            'invoice_due'     => round((float) ($invoiceDue ?? 0), 2),
+            'inventory_value' => round((float) $inventoryValue, 2),
+            'number_of_stock' => (int) $numberOfStock + (int) $catalogueStock,
+            'currency'        => $currency,
         ];
     }
 
     /**
-     * Calculate invoice due amount
-     */
-    private function calculateInvoiceDue(): float
-    {
-        $pendingSales = Sale::whereIn('status', ['pending', 'partial'])
-            ->withSum('payments', 'amount')
-            ->get();
-
-        $totalPendingSales = $pendingSales->sum('grand_total');
-        $totalCollected = $pendingSales->sum('payments_sum_amount');
-
-        return max(0, $totalPendingSales - $totalCollected);
-    }
-
-    /**
-     * Get yearly sales grouped by month
+     * Get yearly sales grouped by month.
+     *
+     * OPTIMIZED: Single GROUP BY query.
+     * BEFORE: Loaded ALL sales for the year into PHP, then grouped in-memory.
+     * AFTER:  One query returning max 12 rows.
      */
     private function getYearlySales(int $year): array
     {
-        $monthlySales = Sale::whereYear('sale_date', $year)
-            ->get()
-            ->groupBy(fn($sale) => Carbon::parse($sale->sale_date)->format('n'))
-            ->map(fn($sales) => round($sales->sum('grand_total'), 2));
+        $monthlySales = DB::table('sales')
+            ->whereYear('sale_date', $year)
+            ->selectRaw('MONTH(sale_date) as month_num, ROUND(SUM(grand_total), 2) as total')
+            ->groupBy(DB::raw('MONTH(sale_date)'))
+            ->pluck('total', 'month_num');
 
         $monthNames = [
-            1 => 'Jan',
-            2 => 'Feb',
-            3 => 'Mar',
-            4 => 'Apr',
-            5 => 'May',
-            6 => 'Jun',
-            7 => 'Jul',
-            8 => 'Aug',
-            9 => 'Sep',
-            10 => 'Oct',
-            11 => 'Nov',
-            12 => 'Dec'
+            1 => 'Jan',  2 => 'Feb',  3 => 'Mar',  4 => 'Apr',
+            5 => 'May',  6 => 'Jun',  7 => 'Jul',  8 => 'Aug',
+            9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dec',
         ];
 
-        $yearlySales = collect($monthNames)->map(function ($name, $monthNum) use ($monthlySales) {
-            return [
-                'month' => $name,
-                'sales' => $monthlySales->get($monthNum, 0),
-            ];
-        })->values();
+        $yearlySales = collect($monthNames)->map(fn($name, $monthNum) => [
+            'month' => $name,
+            'sales' => (float) ($monthlySales[$monthNum] ?? 0),
+        ])->values();
 
         return ['yearly_sales' => $yearlySales];
     }
 
     /**
-     * Get last 30 days sales grouped by customer type
+     * Get last 30 days sales grouped by customer type.
+     *
+     * OPTIMIZED: Single JOIN + GROUP BY query.
+     * BEFORE: Loaded all 30-day sales with customer.type eager load, grouped in PHP.
+     * AFTER:  One query, then a simple loop to fill the 30-day date grid.
      */
-    private function getLast30DaysSales($fromDate): \Illuminate\Support\Collection
+    private function getLast30DaysSales($fromDate): array
     {
-        // Get all customer types
         $customerTypes = CustomerType::pluck('name', 'id');
 
-        // Get sales with customer relationship
-        $sales = Sale::with('customer.type')
-            ->where('sale_date', '>=', $fromDate)
-            ->get()
-            ->groupBy(fn($sale) => Carbon::parse($sale->sale_date)->format('Y-m-d'));
+        // Single query: aggregate sales by date + customer type
+        $salesData = DB::table('sales as s')
+            ->leftJoin('customers as c', 'c.id', '=', 's.customer_id')
+            ->leftJoin('customer_types as ct', 'ct.id', '=', 'c.customer_type_id')
+            ->where('s.sale_date', '>=', $fromDate)
+            ->selectRaw("DATE(s.sale_date) as sale_date, COALESCE(ct.name, 'Other') as type_name, ROUND(SUM(s.grand_total), 2) as total")
+            ->groupBy(DB::raw("DATE(s.sale_date)"), DB::raw("COALESCE(ct.name, 'Other')"))
+            ->get();
 
-        // Generate data for each of the last 30 days
-        return collect(range(0, 29))->map(function ($daysAgo) use ($sales, $customerTypes) {
+        // Index results for O(1) lookup
+        $salesIndex = [];
+        foreach ($salesData as $row) {
+            $salesIndex[$row->sale_date][$row->type_name] = (float) $row->total;
+        }
+
+        // Build the 30-day array
+        return collect(range(0, 29))->map(function ($daysAgo) use ($salesIndex, $customerTypes) {
             $date = now()->subDays(29 - $daysAgo)->format('Y-m-d');
 
-            // Initialize with zeros for all customer types
             $dayData = ['date' => $date];
             foreach ($customerTypes as $typeName) {
                 $dayData[$typeName] = 0;
             }
 
-            // Add actual sales data if available
-            if (isset($sales[$date])) {
-                foreach ($sales[$date] as $sale) {
-                    $typeName = $sale->customer->type->name ?? 'Other';
-                    $dayData[$typeName] = ($dayData[$typeName] ?? 0) + round($sale->grand_total, 2);
+            if (isset($salesIndex[$date])) {
+                foreach ($salesIndex[$date] as $typeName => $total) {
+                    $dayData[$typeName] = $total;
                 }
             }
 
             return $dayData;
-        });
+        })->values()->all();
     }
 
     /**
-     * Get top 5 selling products in last 30 days
+     * Get top 5 selling products in last 30 days.
+     *
+     * OPTIMIZED: SQL aggregation for ranking, only load 5 models for display names.
+     * BEFORE: Loaded ALL sale items (potentially thousands) with itemable + sale into PHP.
+     * AFTER:  One aggregation query + 5 tiny model lookups for names.
      */
-    private function getTopSellingProducts($fromDate): \Illuminate\Support\Collection
+    private function getTopSellingProducts($fromDate): array
     {
-        return SaleItem::with(['itemable', 'sale'])
-            ->whereHas('sale', fn($query) => $query->where('sale_date', '>=', $fromDate))
-            ->get()
-            ->groupBy(fn($item) => $item->itemable_type . ':' . $item->itemable_id)
-            ->map(function ($items) {
-                $firstItem = $items->first();
-                return [
-                    'name' => $firstItem->displayName() ?? 'Unknown',
-                    'qty_sold' => $items->sum('quantity'),
-                    'revenue' => round($items->sum('total_price'), 2),
-                ];
-            })
-            ->sortByDesc('qty_sold')
-            ->take(5)
-            ->values();
+        // Step 1: SQL aggregation — find top 5 itemable groups
+        $topItems = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->where('s.sale_date', '>=', $fromDate)
+            ->selectRaw('si.itemable_type, si.itemable_id, SUM(si.quantity) as qty_sold, ROUND(SUM(si.total_price), 2) as revenue')
+            ->groupBy('si.itemable_type', 'si.itemable_id')
+            ->orderByDesc('qty_sold')
+            ->limit(5)
+            ->get();
+
+        // Step 2: Load only the 5 SaleItem models needed for display names
+        return $topItems->map(function ($row) {
+            $saleItem = SaleItem::with('itemable')
+                ->where('itemable_type', $row->itemable_type)
+                ->where('itemable_id', $row->itemable_id)
+                ->first();
+
+            return [
+                'name'     => $saleItem?->displayName() ?? 'Unknown',
+                'qty_sold' => (float) $row->qty_sold,
+                'revenue'  => (float) $row->revenue,
+            ];
+        })->values()->all();
     }
 
     /**
-     * Get total expenses for last 30 days
+     * Get total expenses for last 30 days.
      */
     private function getTotalExpenses($fromDate): float
     {
         return round(
-            Expense::where('date', '>=', $fromDate)->sum('total_amount'),
+            (float) DB::table('expenses')->where('date', '>=', $fromDate)->sum('total_amount'),
             2
         );
     }
 
     /**
-     * Get count of new customers in last 30 days
+     * Get count of new customers in last 30 days.
      */
     private function getNewCustomersCount($fromDate): int
     {
-        return Customer::where('created_at', '>=', $fromDate)->count();
+        return DB::table('customers')->where('created_at', '>=', $fromDate)->count();
     }
-
 }

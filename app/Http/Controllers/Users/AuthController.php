@@ -252,8 +252,24 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        // ✅ Delete only the current access token
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated. Please log in.',
+                'data' => null,
+                'errors' => [
+                    'token' => ['Valid authentication token is required']
+                ]
+            ], 401);
+        }
+
+        // Delete only the current access token when present.
+        // This can be null when authentication is resolved from cache/user resolver.
+        $currentToken = $user->currentAccessToken();
+        if ($currentToken) {
+            $currentToken->delete();
+        }
 
         return response()->json([
             'success' => true,
@@ -380,8 +396,18 @@ class AuthController extends Controller
         ]);
         // The route is protected by auth:sanctum, so the token holder is already verified
         $user = $request->user();
+
+        if (!$user || !$user->currentAccessToken()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated or invalid token context. Please use the Bearer token.',
+                'data' => null,
+                'error' => ['token' => ['Invalid token.']],
+            ], 401);
+        }
+
         // Ensure this token is specifically a reset token and not a regular session token
-        $tokenName = $request->user()->currentAccessToken()->name;
+        $tokenName = $user->currentAccessToken()->name;
 
         if ($tokenName !== 'password_reset_token') {
             return response()->json([
@@ -395,7 +421,6 @@ class AuthController extends Controller
         // Update the password
         $user->password = Hash::make($request->password);
         $user->save();
-
         // Revoke the reset token immediately after use so it can't be reused
         $user->currentAccessToken()->delete();
 
