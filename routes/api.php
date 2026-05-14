@@ -37,6 +37,46 @@ use App\Http\Controllers\Books\CatalogueBooksController;
 use App\Http\Controllers\Books\BookIssuesController;
 use App\Http\Controllers\Testing\TestingResetController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+
+Route::get('/', function () {
+    // DB check
+    try {
+        DB::connection()->getPdo();
+        $dbStatus = 'connected';
+    } catch (\Exception $e) {
+        $dbStatus = 'failed';
+    }
+    // Cache check (optional but valuable)
+    try {
+        Cache::put('health_check', 'ok', 10);
+        $cacheStatus = Cache::get('health_check') === 'ok' ? 'working' : 'failed';
+    } catch (\Exception $e) {
+        $cacheStatus = 'failed';
+    }
+
+    return response()->json([
+        'status' => 'running',
+        'app' => [
+            'name' => config('app.name'),
+            'env' => config('app.env'),
+            'debug' => config('app.debug'),
+            'url' => config('app.url'),
+        ],
+        'server' => [
+            'php_version' => phpversion(),
+            'laravel_version' => app()->version(),
+            'timezone' => config('app.timezone'),
+        ],
+        'services' => [
+            'database' => $dbStatus,
+            'cache' => $cacheStatus,
+        ],
+        'timestamp' => now(),
+    ]);
+});
+
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
@@ -47,12 +87,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
-    });
+    })->middleware('throttle:60,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
     // TESTING ONLY — Remove before production
     Route::delete('/testing/reset-sales',     [TestingResetController::class, 'resetSales']);
     Route::delete('/testing/reset-purchases', [TestingResetController::class, 'resetPurchases']);
-
     // Dashboard Statistics
     Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
     Route::post('/logout', [AuthController::class, 'logout']);

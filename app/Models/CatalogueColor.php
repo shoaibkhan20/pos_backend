@@ -15,16 +15,16 @@ class CatalogueColor extends Model
     ];
 
     /**
-     * Products that have this color.
+     * Articles that have this color.
      */
-    public function products()
+    public function articles()
     {
         return $this->morphToMany(
-            Product::class,
+            CatalogProductArticle::class,
             'attributable',
             'catalogue_product_attributes',
             'attributable_id',
-            'product_id'
+            'article_id'
         );
     }
 }

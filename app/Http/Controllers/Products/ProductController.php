@@ -74,8 +74,8 @@ class ProductController extends Controller
             'prices.customerType:id,name,discount_rate',
             'articles.activeLots',
             'articles.primaryImage',
-            'colors:name',
-            'shapes:name',
+            'articles.colors:name',
+            'articles.shapes:name',
             'activeStockCheck.flaggedBy',
             // Variant-level flags
             'variants.activeStockCheck.flaggedBy',
@@ -148,11 +148,11 @@ class ProductController extends Controller
                         $attrQuery->where('name', 'like', "%{$searchQuery}%");
                     })
                     // Search in colors
-                    ->orWhereHas('colors', function ($colorQuery) use ($searchQuery) {
+                    ->orWhereHas('articles.colors', function ($colorQuery) use ($searchQuery) {
                         $colorQuery->where('name', 'like', "%{$searchQuery}%");
                     })
                     // Search in shapes
-                    ->orWhereHas('shapes', function ($shapeQuery) use ($searchQuery) {
+                    ->orWhereHas('articles.shapes', function ($shapeQuery) use ($searchQuery) {
                         $shapeQuery->where('name', 'like', "%{$searchQuery}%");
                     });
             });
@@ -177,13 +177,13 @@ class ProductController extends Controller
         }
         // Filter by Color
         if ($colorFilter) {
-            $query->whereHas('colors', function ($colorQuery) use ($colorFilter) {
+            $query->whereHas('articles.colors', function ($colorQuery) use ($colorFilter) {
                 $colorQuery->where('name', 'like', "%{$colorFilter}%");
             });
         }
         // Filter by Shape
         if ($shapeFilter) {
-            $query->whereHas('shapes', function ($shapeQuery) use ($shapeFilter) {
+            $query->whereHas('articles.shapes', function ($shapeQuery) use ($shapeFilter) {
                 $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
             });
         }
@@ -221,8 +221,8 @@ class ProductController extends Controller
                 'type' => optional($product->type)->name,
                 'tax_type' => optional($product->taxType)->name,
                 'tax_rate' => optional($product->taxType)->rate,
-                'shape' => optional($product->shapes->first())->name,
-                'color' => optional($product->colors->first())->name,
+                'shape' => optional($product->articles->flatMap->shapes->first())->name,
+                'color' => optional($product->articles->flatMap->colors->first())->name,
                 // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
             $data['prices'] = $product->prices->map(fn($price) => [
@@ -421,13 +421,13 @@ class ProductController extends Controller
             'articles.*.lots' => 'nullable|array',
             'articles.*.lots.*.lot_number' => 'required|string|max:100',
             'articles.*.lots.*.quantity' => 'required|integer|min:0',
-            // 'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
+            'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
             'articles.*.lots.*.warehouse_location' => 'nullable|string|max:100',
             'articles.*.lots.*.rack_number' => 'nullable|string|max:100',
             'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
             'articles.*.lots.*.description' => 'nullable|string|max:255',
-            'shape_id' => 'nullable|exists:catalogue_shapes,id',
-            'color_id' => 'nullable|exists:catalogue_colors,id',
+            'articles.*.shape_id' => 'nullable|exists:catalogue_shapes,id',
+            'articles.*.color_id' => 'nullable|exists:catalogue_colors,id',
             // direct product image for single and variable product
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
@@ -542,7 +542,7 @@ class ProductController extends Controller
                             'itemable_id' => $variant->id,
                             'quantity' => $v['quantity'],
                             'remaining_qty' => $v['quantity'],
-                            'cost_price' => $v['purchase_price'],
+                            'cost_price' => $v['purchase_price'] ?? $validated['purchase_price'],
                             'source' => 'Add Product',
                         ]);
                     }
@@ -600,12 +600,12 @@ class ProductController extends Controller
                         // ✅ EXACTLY ONE IMAGE PER ARTICLE
                         if ($request->hasFile("articles.$index.image")) {
                             $imageFile = $request->file("articles.$index.image");
-                            // $path = $imageFile->store('products', 'public');
-                            // $article->images()->create([
-                            //     'image_url' => $path,
-                            //     'display_order' => 0,
-                            //     'is_primary' => true,
-                            // ]);
+                            $path = $imageFile->store('products', 'public');
+                            $article->images()->create([
+                                'image_url' => $path,
+                                'display_order' => 0,
+                                'is_primary' => true,
+                            ]);
                         }
                         // ✅ Lots
                         foreach ($articleData['lots'] ?? [] as $lotData) {
@@ -626,27 +626,27 @@ class ProductController extends Controller
                                     'itemable_id' => $createdLot->id,
                                     'quantity' => $lotData['quantity'],
                                     'remaining_qty' => $lotData['quantity'],
-                                    'cost_price' => $lotData['purchase_price'],
+                                    'cost_price' => $lotData['purchase_price'] ?? $validated['purchase_price'],
                                     'source' => 'Add Product',
                                 ]);
                             }
                         }
+                        if (!empty($articleData['shape_id'])) {
+                            CatalogueProductAttribute::create([
+                                'article_id' => $article->id,
+                                'attributable_id' => $articleData['shape_id'],
+                                'attributable_type' => CatalogueShape::class,
+                            ]);
+                        }
+                        if (!empty($articleData['color_id'])) {
+                            CatalogueProductAttribute::create([
+                                'article_id' => $article->id,
+                                'attributable_id' => $articleData['color_id'],
+                                'attributable_type' => CatalogueColor::class,
+                            ]);
+                        }
                     }
                 }
-            }
-            if (!empty($validated['shape_id'])) {
-                CatalogueProductAttribute::create([
-                    'product_id' => $product->id,
-                    'attributable_id' => $validated['shape_id'],
-                    'attributable_type' => CatalogueShape::class,
-                ]);
-            }
-            if (!empty($validated['color_id'])) {
-                CatalogueProductAttribute::create([
-                    'product_id' => $product->id,
-                    'attributable_id' => $validated['color_id'],
-                    'attributable_type' => CatalogueColor::class,
-                ]);
             }
         } else {
             // 🔹 Non-variant / single product logic
@@ -827,10 +827,10 @@ class ProductController extends Controller
                     ->with([
                         'images:id,imageable_id,imageable_type,image_url,created_at',
                         'lots' => fn($lq) => $lq->where('is_active', true),
+                        'colors:name',
+                        'shapes:name',
                     ]);
             },
-            'colors:name',
-            'shapes:name',
             'activeStockCheck.flaggedBy',
             // Variant-level flags
             'variants.activeStockCheck.flaggedBy',
@@ -907,8 +907,8 @@ class ProductController extends Controller
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
-            'shape' => optional($product->shapes->first())->name, // first shape only
-            'color' => optional($product->colors->first())->name, // first color only
+            'shape' => optional($product->articles->flatMap->shapes->first())->name, // first shape only
+            'color' => optional($product->articles->flatMap->colors->first())->name, // first color only
         ];
 
         // =====================================================

@@ -61,7 +61,7 @@ class PurchaseController extends Controller
 
             return [
                 'id' => $purchase->id,
-                'date' => $purchase->invoice_date->format('Y-m-d'),
+                'date' => Carbon::parse($purchase->invoice_date)->format('Y-m-d'),
                 'invoice_no' => $purchase->invoice_no,
                 // 'location' => $purchase->products->first()?->batch->warehouse_location ?? null,
                 'supplier' => $purchase->supplier->name ?? null,
@@ -468,7 +468,7 @@ class PurchaseController extends Controller
             'data' => [
                 'id' => $purchase->id,
                 'invoice_number' => $purchase->invoice_no,
-                'purchase_date' => $purchase->invoice_date->format('Y-m-d'),
+                'purchase_date' => Carbon::parse($purchase->invoice_date)->format('Y-m-d'),
                 'status' => $purchase->status,
                 'payment_status' => $purchase->payment_status,
                 'supplier' => [

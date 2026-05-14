@@ -14,7 +14,6 @@ class SettingController extends Controller
     {
         // Fetch all settings as key => value
         $settings = Setting::all()->pluck('value', 'key');
-
         // Define which keys should be returned as full URLs
         $fileKeys = ['logo'];
         foreach ($fileKeys as $key) {
@@ -22,7 +21,6 @@ class SettingController extends Controller
                 $settings[$key] = asset('storage/'.$settings[$key]);
             }
         }
-
         return response()->json([
             'success' => true,
             'data' => $settings,

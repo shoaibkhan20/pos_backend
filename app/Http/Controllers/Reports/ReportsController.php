@@ -10,6 +10,7 @@ use App\Models\Purchase;
 use App\Models\PurchaseItemReturn;
 use App\Models\Sale;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class ReportsController extends Controller
@@ -88,13 +89,13 @@ class ReportsController extends Controller
         }
         // Catalogue attribute filters (color / shape)
         if ($request->filled('color_id')) {
-            $query->whereHas('catalogueAttribute', function ($q) use ($request) {
+            $query->whereHas('articles.catalogueAttribute', function ($q) use ($request) {
                 $q->where('attributable_type', \App\Models\CatalogueColor::class)
                     ->where('attributable_id', $request->color_id);
             });
         }
         if ($request->filled('shape_id')) {
-            $query->whereHas('catalogueAttribute', function ($q) use ($request) {
+            $query->whereHas('articles.catalogueAttribute', function ($q) use ($request) {
                 $q->where('attributable_type', \App\Models\CatalogueShape::class)
                     ->where('attributable_id', $request->shape_id);
             });
@@ -239,7 +240,7 @@ class ReportsController extends Controller
             return [
                 'id' => $sale->id,
                 'invoice_number' => $sale->invoice->invoice_number ?? null,
-                'sale_date' => $sale->sale_date?->format('Y-m-d'),
+                'sale_date' => Carbon::parse($sale->sale_date)->format('Y-m-d'),
                 'customer' => $sale->customer->name ?? 'Walk-in',
                 'status' => $sale->status,
                 'payment_method' => $sale->payment_method,
@@ -249,7 +250,7 @@ class ReportsController extends Controller
                 'due' => $totalAmount - $totalPaid,
             ];
         });
-        
+
         $summary = [
             'total_sales' => $sales->count(),
             'total_amount' => $sales->sum('total_amount'),

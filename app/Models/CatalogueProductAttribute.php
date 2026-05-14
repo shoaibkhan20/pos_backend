@@ -9,16 +9,16 @@ class CatalogueProductAttribute extends Model
 {
     use HasFactory,LogsActivity;
     protected $fillable = [
-        'product_id',
+        'article_id',
         'attributable_id',
         'attributable_type',
     ];
     /**
-     * Parent product.
+     * Parent article.
      */
-    public function product()
+    public function article()
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(CatalogProductArticle::class, 'article_id');
     }
     /**
      * Polymorphic attribute (Color or Shape).

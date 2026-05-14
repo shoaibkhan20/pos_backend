@@ -66,6 +66,33 @@ class CatalogProductArticle extends Model
         return $this->activeLots()->sum('quantity');
     }
 
+    public function catalogueAttribute()
+    {
+        return $this->hasMany(CatalogueProductAttribute::class, 'article_id');
+    }
+
+    /**
+     * Article Colors
+     */
+    public function colors()
+    {
+        return $this->morphedByMany(
+            CatalogueColor::class,
+            'attributable',
+            'catalogue_product_attributes',
+            'article_id'
+        );
+    }
+
+    public function shapes()
+    {
+        return $this->morphedByMany(
+            CatalogueShape::class,
+            'attributable',
+            'catalogue_product_attributes',
+            'article_id'
+        );
+    }
 }
 
 ?>
