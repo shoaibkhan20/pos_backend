@@ -626,7 +626,6 @@ class PosController extends Controller
             if ($customer) {
                 $ledger = CustomerLedger::firstOrCreate(['customer_id' => $customer->id]);
                 $preSaleBalance = (float) $ledger->balance;
-                
                 // 1) Evaluate Advance
                 $advanceAvailable = $preSaleBalance < 0 ? abs($preSaleBalance) : 0;
                 
@@ -644,7 +643,9 @@ class PosController extends Controller
                         'received_by' => auth()->id(),
                         'payment_date' => now(),
                     ]);
+                    
                 }
+
 
                 // 4) Update Sale Status
                 $totalEffectivePayments = $paidAmount + $coveredByAdvance;
@@ -660,19 +661,34 @@ class PosController extends Controller
                 $sale->update(['status' => $status]);
 
                 // 5) Ledger Net Balance Math
-                $balanceChange = $grandTotal - $paidAmount;
-                if ($balanceChange != 0) {
-                    $ledger->balance += $balanceChange;
+                // ALWAYS debit the full sale amount (Customer owes for the purchase)
+                if ($grandTotal > 0) {
+                    $ledger->balance += $grandTotal;
                     $ledger->save();
+                    
+                    \App\Models\CustomerLedgerTransaction::create([
+                        'customer_id'   => $customer->id,
+                        'sale_id'       => $sale->id,
+                        'type'          => 'debit',
+                        'amount'        => $grandTotal,
+                        'balance_after' => $ledger->balance,
+                        'remarks'       => 'Sale Charges',
+                    ]);
+                }
 
-                    // Log the net change into ledger history so the statement is accurate
-                    // CustomerLedgerTransaction::create([
-                    //     'customer_id'   => $customer->id,
-                    //     'sale_id'       => $sale->id,
-                    //     'type'          => $balanceChange > 0 ? 'debit' : 'credit',
-                    //     'amount'        => abs($balanceChange),
-                    //     'balance_after' => $ledger->balance,
-                    // ]);
+                // ALWAYS credit the paid amount (Customer paid)
+                if ($paidAmount > 0) {
+                    $ledger->balance -= $paidAmount;
+                    $ledger->save();
+                    
+                    \App\Models\CustomerLedgerTransaction::create([
+                        'customer_id'   => $customer->id,
+                        'sale_id'       => $sale->id,
+                        'type'          => 'credit',
+                        'amount'        => $paidAmount,
+                        'balance_after' => $ledger->balance,
+                        'remarks'       => 'Payment Received',
+                    ]);
                 }
             } else {
                 // Walk-in customer: just use the raw paid amount for status

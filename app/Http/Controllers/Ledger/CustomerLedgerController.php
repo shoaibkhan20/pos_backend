@@ -121,6 +121,19 @@ class CustomerLedgerController extends Controller
                 // 'payment_date' => $transaction->payment?->payment_date?->format('Y-m-d'),
             ];
         }) ?? collect();
+
+        $ledgerTransactions = $customer->ledgerTransactions?->sortBy('id')->values()->map(function ($transaction) {
+            return [
+                'date' => $transaction->created_at?->format('Y-m-d H:i:s'),
+                'description' => $transaction->remarks ?? '',
+                'refnumber_or_id' => $transaction->sale?->invoice?->invoice_number 
+                    ?? ($transaction->sale_payment_id ? (string) $transaction->sale_payment_id : (string) $transaction->id),
+                'debit' => $transaction->type === 'debit' ? (float) $transaction->amount : 0.0,
+                'credit' => $transaction->type === 'credit' ? (float) $transaction->amount : 0.0,
+                'balance' => (float) $transaction->balance_after,
+            ];
+        }) ?? collect();
+
         return response()->json([
             'success' => true,
             'message' => 'Customer invoice ledger fetched successfully',
@@ -132,6 +145,7 @@ class CustomerLedgerController extends Controller
                 'balance' => (float) ($customer->ledger?->balance ?? 0),
                 'ledger' => $ledger,
                 'payments' => $payments,
+                'ledger_transactions' => $ledgerTransactions,
                 'summary' => [
                     'total_invoices' => $ledger->count(),
                     'total_amount' => $totalInvoicesAmount - $totalReturned,

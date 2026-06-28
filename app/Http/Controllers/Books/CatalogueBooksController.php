@@ -23,7 +23,7 @@ class CatalogueBooksController extends Controller
         // Get filter parameters
         $searchQuery = $request->query('search');
 
-        $query = CatalogueBook::withCount([
+        $query = CatalogueBook::with(['category', 'subCategory'])->withCount([
             'issues as total_issues_count',
             'activeIssues as active_issues_count',
         ]);
@@ -34,8 +34,28 @@ class CatalogueBooksController extends Controller
         if ($searchQuery) {
             $query->where(function ($q) use ($searchQuery) {
                 $q->where('name', 'like', "%{$searchQuery}%")
-                    ->orWhere('description', 'like', "%{$searchQuery}%");
+                    ->orWhere('description', 'like', "%{$searchQuery}%")
+                    ->orWhere('price_code', 'like', "%{$searchQuery}%")
+                    ->orWhere('company_name', 'like', "%{$searchQuery}%")
+                    ->orWhere('location', 'like', "%{$searchQuery}%");
             });
+        }
+
+        // Exact matches / filters
+        if ($request->has('catalogue_book_category_id')) {
+            $query->where('catalogue_book_category_id', $request->query('catalogue_book_category_id'));
+        }
+        if ($request->has('catalogue_book_sub_category_id')) {
+            $query->where('catalogue_book_sub_category_id', $request->query('catalogue_book_sub_category_id'));
+        }
+        if ($request->has('purchase_price')) {
+            $query->where('purchase_price', $request->query('purchase_price'));
+        }
+        if ($request->has('sale_price')) {
+            $query->where('sale_price', $request->query('sale_price'));
+        }
+        if ($request->has('date')) {
+            $query->whereDate('date', $request->query('date'));
         }
 
         $paginator = $query->latest()->paginate($limit);
@@ -56,9 +76,7 @@ class CatalogueBooksController extends Controller
                     ? $paginator->currentPage() + 1
                     : null,
             ],
-            'applied_filters' => [
-                'search' => $searchQuery,
-            ],
+            'applied_filters' => $request->all(),
             'error' => null,
         ]);
     }
@@ -75,6 +93,14 @@ class CatalogueBooksController extends Controller
             'image' => 'nullable|image|max:2048',
             'date' => 'required|date',
             'quantity' => 'required|integer|min:1',
+            'purchase_price' => 'nullable|numeric|min:0',
+            'sale_price' => 'nullable|numeric|min:0',
+            'price_code' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255',
+            'catalogue_book_category_id' => 'nullable|exists:catalogue_book_categories,id',
+            'catalogue_book_sub_category_id' => 'nullable|exists:catalogue_book_categories,id',
+            'location' => 'nullable|string|max:255',
+            'last_modified_date' => 'nullable|date',
         ]);
 
         // Handle optional picture upload
@@ -92,7 +118,7 @@ class CatalogueBooksController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Book added to catalogue successfully',
-            'data' => $this->format($book),
+            'data' => $this->format($book->load(['category', 'subCategory'])),
             'error' => null,
         ], 201);
     }
@@ -104,6 +130,8 @@ class CatalogueBooksController extends Controller
     public function show($id)
     {
         $book = CatalogueBook::with([
+            'category',
+            'subCategory',
             'activeIssues' => fn($q) => $q->orderByDesc('issue_date'),
         ])->find($id);
 
@@ -138,6 +166,14 @@ class CatalogueBooksController extends Controller
             'picture' => 'nullable|image|max:2048',
             'date' => 'sometimes|required|date',
             'quantity' => 'sometimes|required|integer|min:1',
+            'purchase_price' => 'nullable|numeric|min:0',
+            'sale_price' => 'nullable|numeric|min:0',
+            'price_code' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255',
+            'catalogue_book_category_id' => 'nullable|exists:catalogue_book_categories,id',
+            'catalogue_book_sub_category_id' => 'nullable|exists:catalogue_book_categories,id',
+            'location' => 'nullable|string|max:255',
+            'last_modified_date' => 'nullable|date',
         ]);
         // Replace old picture if a new one is uploaded
         if ($request->hasFile('picture')) {
@@ -158,7 +194,7 @@ class CatalogueBooksController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Book updated successfully',
-            'data' => $this->format($book->fresh()),
+            'data' => $this->format($book->fresh(['category', 'subCategory'])),
             'error' => null,
         ]);
     }
@@ -220,6 +256,16 @@ class CatalogueBooksController extends Controller
             'status' => $book->status,
             'active_issues_count' => $book->active_issues_count ?? null,
             'created_at' => $book->created_at,
+            'purchase_price' => $book->purchase_price ? (float) $book->purchase_price : null,
+            'sale_price' => $book->sale_price ? (float) $book->sale_price : null,
+            'price_code' => $book->price_code,
+            'company_name' => $book->company_name,
+            'location' => $book->location,
+            'last_modified_date' => $book->last_modified_date?->toDateTimeString(),
+            'catalogue_book_category_id' => $book->catalogue_book_category_id,
+            'catalogue_book_sub_category_id' => $book->catalogue_book_sub_category_id,
+            'category' => $book->category ? ['id' => $book->category->id, 'name' => $book->category->name] : null,
+            'sub_category' => $book->subCategory ? ['id' => $book->subCategory->id, 'name' => $book->subCategory->name] : null,
         ];
     }
 

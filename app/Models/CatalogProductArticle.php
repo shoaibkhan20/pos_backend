@@ -8,7 +8,6 @@ use App\Traits\LogsActivity;
 class CatalogProductArticle extends Model
 {
     use HasFactory,LogsActivity;
-
     protected $fillable = [
         'product_id',
         'article_number',

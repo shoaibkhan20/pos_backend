@@ -17,12 +17,23 @@ class CatalogueBook extends Model
         // NOTE: available_quantity is NOT fillable — it is managed
         // exclusively by syncStatus() after every issue or return.
         // status is also managed by syncStatus(); do NOT set it directly.
+        'purchase_price',
+        'sale_price',
+        'price_code',
+        'company_name',
+        'catalogue_book_category_id',
+        'catalogue_book_sub_category_id',
+        'location',
+        'last_modified_date',
     ];
 
     protected $casts = [
         'date'               => 'date',
         'quantity'           => 'integer',
         'available_quantity' => 'integer',
+        'purchase_price'     => 'decimal:2',
+        'sale_price'         => 'decimal:2',
+        'last_modified_date' => 'datetime',
     ];
 
     /*
@@ -31,16 +42,26 @@ class CatalogueBook extends Model
     |------------------------------------------------------------------
     */
 
-    /** All issues (active + closed) for this book. */
-    public function issues(): HasMany
+    public function category()
     {
-        return $this->hasMany(BookIssue::class);
+        return $this->belongsTo(CatalogueBookCategory::class, 'catalogue_book_category_id');
     }
 
-    /** Only currently-issued (not yet returned/lost) records. */
+    public function subCategory()
+    {
+        return $this->belongsTo(CatalogueBookCategory::class, 'catalogue_book_sub_category_id');
+    }
+
+    /** All issue items (active + closed) for this book. */
+    public function issues(): HasMany
+    {
+        return $this->hasMany(BookIssueItem::class);
+    }
+
+    /** Only currently-issued (not yet returned/lost) item records. */
     public function activeIssues(): HasMany
     {
-        return $this->hasMany(BookIssue::class)->where('status', 'issued');
+        return $this->hasMany(BookIssueItem::class)->where('status', 'issued');
     }
 
     /*

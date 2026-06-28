@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Books;
 
 use App\Http\Controllers\Controller;
 use App\Models\BookIssue;
+use App\Models\BookIssueItem;
 use App\Models\CatalogueBook;
 use Illuminate\Http\Request;
 
@@ -14,17 +15,17 @@ class BookIssuesController extends Controller
      * List issues, optionally filtered by status or book_id.
      *
      * Query params:
-     *   ?status=issued|returned|lost
+     *   ?status=issued|returned|lost|partial
      *   ?book_id=1
      *   ?overdue=true   (only overdue active issues)
      */
     public function index(Request $request)
     {
-        $query = BookIssue::with('catalogueBook:id,name')
+        $query = BookIssue::with('items.catalogueBook:id,name')
             ->orderByDesc('issue_date');
 
         if ($request->filled('book_id')) {
-            $query->where('catalogue_book_id', $request->book_id);
+            $query->whereHas('items', fn($q) => $q->where('catalogue_book_id', $request->book_id));
         }
 
         if ($request->filled('status')) {
@@ -32,7 +33,7 @@ class BookIssuesController extends Controller
         }
 
         if ($request->boolean('overdue')) {
-            $query->overdue(); // uses scopeOverdue() on the model
+            $query->overdue();
         }
 
         $issues = $query->get()->map(fn($i) => $this->format($i));
@@ -47,61 +48,79 @@ class BookIssuesController extends Controller
 
     /**
      * POST /api/book-issues
-     * Issue (lend) copies of a book to a customer.
-     * Guards that enough copies are available before proceeding.
+     * Issue (lend) copies of one or more books to a customer.
+     * Creates one parent BookIssue with multiple BookIssueItem children.
      */
     public function store(Request $request)
     {
         $data = $request->validate([
-            'catalogue_book_id' => 'required|exists:catalogue_books,id',
             'customer_name' => 'required|string|max:255',
             'customer_phone' => 'nullable|string|max:20',
             'issue_date' => 'required|date',
             'expected_return_date' => 'nullable|date|after_or_equal:issue_date',
             'security_amount' => 'nullable|numeric|min:0',
-            'quantity' => 'required|integer|min:1',
             'notes' => 'nullable|string',
+            'books' => 'required|array|min:1',
+            'books.*.catalogue_book_id' => 'required|exists:catalogue_books,id',
+            'books.*.quantity' => 'required|integer|min:1',
         ]);
 
-        $book = CatalogueBook::find($data['catalogue_book_id']);
-
-        // 🛑 Stock guard — cannot issue more than what's physically available
-        if ($data['quantity'] > $book->available_quantity) {
-            return response()->json([
-                'success' => false,
-                'message' => "Not enough copies available. Only {$book->available_quantity} copy/copies in stock.",
-                'data' => null,
-                'error' => ['quantity' => ['Requested quantity exceeds available stock.']],
-            ], 422);
+        // Validate stock for all books BEFORE creating anything
+        foreach ($data['books'] as $bookEntry) {
+            $book = CatalogueBook::find($bookEntry['catalogue_book_id']);
+            if ($bookEntry['quantity'] > $book->available_quantity) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Not enough copies available for \"{$book->name}\". Only {$book->available_quantity} copy/copies in stock.",
+                    'data' => null,
+                    'error' => ['quantity' => ["Requested quantity exceeds available stock for book: {$book->name}."]],
+                ], 422);
+            }
         }
 
-        $data['status'] = 'issued';
+        // Create the parent issue
+        $issue = BookIssue::create([
+            'customer_name' => $data['customer_name'],
+            'customer_phone' => $data['customer_phone'] ?? null,
+            'issue_date' => $data['issue_date'],
+            'expected_return_date' => $data['expected_return_date'] ?? null,
+            'security_amount' => $data['security_amount'] ?? 0,
+            'notes' => $data['notes'] ?? null,
+            'status' => 'issued',
+        ]);
 
-        $issue = BookIssue::create($data);
-
-        // Auto-generate a unique, human-readable tracking number
-        // Format: 4-digit-year-{6-digit-zero-padded-id}  e.g. 2026-000001
+        // Auto-generate tracking number
         $issue->tracking_number = now()->year . '-' . str_pad($issue->id, 6, '0', STR_PAD_LEFT);
         $issue->saveQuietly();
 
-        // Recalculate book's available_quantity and status
-        $book->syncStatus();
+        // Create child items
+        foreach ($data['books'] as $bookEntry) {
+            BookIssueItem::create([
+                'book_issue_id' => $issue->id,
+                'catalogue_book_id' => $bookEntry['catalogue_book_id'],
+                'quantity' => $bookEntry['quantity'],
+                'status' => 'issued',
+            ]);
+
+            // Sync each book's available stock
+            CatalogueBook::find($bookEntry['catalogue_book_id'])->syncStatus();
+        }
 
         return response()->json([
             'success' => true,
-            'message' => 'Book issued successfully',
-            'data' => $this->format($issue->load('catalogueBook:id,name')),
+            'message' => 'Books issued successfully',
+            'data' => $this->format($issue->load('items.catalogueBook:id,name')),
             'error' => null,
         ], 201);
     }
 
     /**
      * GET /api/book-issues/{id}
-     * Single issue detail.
+     * Single issue detail with all its items.
      */
     public function show($id)
     {
-        $issue = BookIssue::with('catalogueBook:id,name,quantity,available_quantity,status')
+        $issue = BookIssue::with('items.catalogueBook:id,name,quantity,available_quantity,status')
             ->find($id);
 
         if (!$issue) {
@@ -117,11 +136,8 @@ class BookIssuesController extends Controller
     }
 
     /**
-     * GET /api/book-issues/search?tracking=BK-2026-000001
-     *
-     * Look up an active issue by its tracking number.
-     * Returns full issue details including security_amount so the
-     * manager can verify before processing a return.
+     * POST /api/book-issues/search
+     * Look up an issue by its tracking number.
      */
     public function findByTracking(Request $request)
     {
@@ -129,7 +145,7 @@ class BookIssuesController extends Controller
             'tracking_number' => 'required|string',
         ]);
 
-        $issue = BookIssue::with('catalogueBook:id,name,quantity,available_quantity,status')
+        $issue = BookIssue::with('items.catalogueBook:id,name,quantity,available_quantity,status')
             ->where('tracking_number', $request->tracking_number)
             ->first();
 
@@ -151,88 +167,97 @@ class BookIssuesController extends Controller
     }
 
     /**
-     * PATCH /api/book-issues/{id}/return
-     * Mark the issue as returned. Sets actual_return_date.
-     * Restores the copies back to the book's available stock.
+     * PATCH /api/book-issue-items/{itemId}/return
+     * Return a specific book from an issue.
      */
-    public function returnBook(Request $request, $id)
+    public function returnItem(Request $request, $itemId)
     {
-        $issue = BookIssue::with('catalogueBook')->find($id);
+        $item = BookIssueItem::with(['catalogueBook', 'bookIssue'])->find($itemId);
 
-        if (!$issue) {
-            return $this->notFound();
-        }
-
-        if (!$issue->isActive()) {
+        if (!$item) {
             return response()->json([
                 'success' => false,
-                'message' => 'This issue is already closed (returned or lost).',
+                'message' => 'Book issue item not found',
                 'data' => null,
-                'error' => ['status' => ['Issue is not in an active state.']],
+                'error' => [],
+            ], 404);
+        }
+
+        if (!$item->isActive()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This item is already closed (returned or lost).',
+                'data' => null,
+                'error' => ['status' => ['Item is not in an active state.']],
             ], 422);
         }
 
         $data = $request->validate([
             'actual_return_date' => 'nullable|date',
-            'notes' => 'nullable|string',
         ]);
 
-        $issue->update([
+        $item->update([
             'status' => 'returned',
             'actual_return_date' => $data['actual_return_date'] ?? now()->toDateString(),
-            'notes' => $data['notes'] ?? $issue->notes,
         ]);
 
         // Restore copies to the book's stock
-        $issue->catalogueBook->syncStatus();
+        $item->catalogueBook->syncStatus();
+
+        // Sync the parent issue status
+        $item->bookIssue->syncStatus();
 
         return response()->json([
             'success' => true,
             'message' => 'Book returned successfully. Stock has been updated.',
-            'data' => $this->format($issue->fresh('catalogueBook:id,name')),
+            'data' => $this->format($item->bookIssue->fresh('items.catalogueBook:id,name')),
             'error' => null,
         ]);
     }
 
     /**
-     * PATCH /api/book-issues/{id}/lost
-     * Mark the issue as lost.
-     * The copies are NOT restored to stock (they are genuinely gone).
-     * The book's status is recalculated (the lost qty stays "out").
+     * PATCH /api/book-issue-items/{itemId}/lost
+     * Mark a specific book from an issue as lost.
      */
-    public function markLost(Request $request, $id)
+    public function markItemLost(Request $request, $itemId)
     {
-        $issue = BookIssue::with('catalogueBook')->find($id);
-        if (!$issue) {
-            return $this->notFound();
-        }
-        if (!$issue->isActive()) {
+        $item = BookIssueItem::with(['catalogueBook', 'bookIssue'])->find($itemId);
+
+        if (!$item) {
             return response()->json([
                 'success' => false,
-                'message' => 'This issue is already closed (returned or lost).',
+                'message' => 'Book issue item not found',
                 'data' => null,
-                'error' => ['status' => ['Issue is not in an active state.']],
+                'error' => [],
+            ], 404);
+        }
+
+        if (!$item->isActive()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This item is already closed (returned or lost).',
+                'data' => null,
+                'error' => ['status' => ['Item is not in an active state.']],
             ], 422);
         }
 
-        $data = $request->validate([
-            'notes' => 'nullable|string',
-        ]);
-        $issue->update([
+        $item->update([
             'status' => 'lost',
-            'notes' => $data['notes'] ?? $issue->notes,
         ]);
-        // Reduce total quantity permanently to reflect the lost copy/copies,
-        // then recalculate status.
-        $book = $issue->catalogueBook;
-        $book->quantity = max(0, $book->quantity - $issue->quantity);
-        $book->saveQuietly(); // save new total first
-        $book->syncStatus();  // then recalculate available_quantity and status
+
+        // Reduce total quantity permanently, then recalculate
+        $book = $item->catalogueBook;
+        $book->quantity = max(0, $book->quantity - $item->quantity);
+        $book->saveQuietly();
+        $book->syncStatus();
+
+        // Sync the parent issue status
+        $item->bookIssue->syncStatus();
 
         return response()->json([
             'success' => true,
-            'message' => 'Issue marked as lost. Book stock has been adjusted.',
-            'data' => $this->format($issue->fresh('catalogueBook:id,name')),
+            'message' => 'Item marked as lost. Book stock has been adjusted.',
+            'data' => $this->format($item->bookIssue->fresh('items.catalogueBook:id,name')),
             'error' => null,
         ]);
     }
@@ -248,17 +273,22 @@ class BookIssuesController extends Controller
         return [
             'id' => $issue->id,
             'tracking_number' => $issue->tracking_number,
-            'book_id' => $issue->catalogueBook->id ?? null,
-            'book_name' => $issue->catalogueBook->name ?? null,
             'customer_name' => $issue->customer_name,
             'customer_phone' => $issue->customer_phone,
             'issue_date' => $issue->issue_date?->toDateString(),
             'expected_return_date' => $issue->expected_return_date?->toDateString(),
             'actual_return_date' => $issue->actual_return_date?->toDateString(),
             'security_amount' => $issue->security_amount,
-            'quantity' => $issue->quantity,
             'status' => $issue->status,
             'notes' => $issue->notes,
+            'items' => $issue->items->map(fn($item) => [
+                'id' => $item->id,
+                'book_id' => $item->catalogue_book_id,
+                'book_name' => $item->catalogueBook?->name,
+                'quantity' => $item->quantity,
+                'status' => $item->status,
+                'actual_return_date' => $item->actual_return_date?->toDateString(),
+            ])->values()->all(),
         ];
     }
 
