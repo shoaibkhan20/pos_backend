@@ -22,6 +22,7 @@ use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockLot;
 use App\Models\SupplierAccount;
+use App\Models\WarehouseLocation;
 use App\Models\TaxType;
 use App\Models\Unit;
 use App\Models\VariantValue;
@@ -72,7 +73,7 @@ class ProductController extends Controller
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
             'variants.stockLots:id,itemable_id,itemable_type,cost_price',
             'prices.customerType:id,name,discount_rate',
-            'articles.activeLots',
+            'articles.activeLots.warehouseLocations',
             'articles.primaryImage',
             'articles.colors:name',
             'articles.shapes:name',
@@ -306,10 +307,13 @@ class ProductController extends Controller
                                     'lot_id' => $lot->id,
                                     'lot_number' => $lot->lot_number,
                                     'quantity' => $lot->quantity,
-                                    'warehouse_location' => $lot->warehouse_location,
-                                    'rack_number' => $lot->rack_number,
+                                    'warehouse_locations' => $lot->warehouseLocations->map(fn($loc) => [
+                                        'id' => $loc->id,
+                                        'warehouse_location' => $loc->warehouse_location,
+                                        'rack_number' => $loc->rack_number,
+                                        'quantity' => $loc->quantity,
+                                    ])->values(),
                                     'supplier' => optional($lot->supplier)->name,
-
                                 ];
                             })->values(),
                         ];
@@ -422,8 +426,10 @@ class ProductController extends Controller
             'articles.*.lots.*.lot_number' => 'required|string|max:100',
             'articles.*.lots.*.quantity' => 'required|integer|min:0',
             'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
-            'articles.*.lots.*.warehouse_location' => 'nullable|string|max:100',
-            'articles.*.lots.*.rack_number' => 'nullable|string|max:100',
+            'articles.*.lots.*.locations' => 'required|array|min:1',
+            'articles.*.lots.*.locations.*.warehouse_location' => 'required|string|max:100',
+            'articles.*.lots.*.locations.*.rack_number' => 'nullable|string|max:100',
+            'articles.*.lots.*.locations.*.quantity' => 'required|integer|min:0',
             'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
             'articles.*.lots.*.description' => 'nullable|string|max:255',
             'articles.*.shape_id' => 'nullable|exists:catalogue_shapes,id',
@@ -613,12 +619,21 @@ class ProductController extends Controller
                                 'article_id' => $article->id,
                                 'lot_number' => $lotData['lot_number'],
                                 'quantity' => $lotData['quantity'],
-                                'warehouse_location' => $lotData['warehouse_location'] ?? null,
-                                'rack_number' => $lotData['rack_number'] ?? null,
                                 'description' => $lotData['description'] ?? null,
                                 'supplier_id' => $lotData['supplier_id'] ?? $product->supplier_id,
                                 'is_active' => true,
                             ]);
+
+                            // Create warehouse location records for this lot
+                            if (!empty($lotData['locations']) && is_array($lotData['locations'])) {
+                                foreach ($lotData['locations'] as $locData) {
+                                    $createdLot->warehouseLocations()->create([
+                                        'warehouse_location' => $locData['warehouse_location'],
+                                        'rack_number' => $locData['rack_number'] ?? null,
+                                        'quantity' => $locData['quantity'] ?? 0,
+                                    ]);
+                                }
+                            }
 
                             if (!empty($lotData['quantity']) && !empty($validated['purchase_price'])) {
                                 \App\Models\StockLot::create([
@@ -825,7 +840,7 @@ class ProductController extends Controller
                     ->where('is_active', true)
                     ->with([
                         'images:id,imageable_id,imageable_type,image_url,created_at',
-                        'lots' => fn($lq) => $lq->where('is_active', true),
+                        'lots' => fn($lq) => $lq->where('is_active', true)->with('warehouseLocations'),
                         'colors:name',
                         'shapes:name',
                     ]);
@@ -995,8 +1010,12 @@ class ProductController extends Controller
                             'lot_id' => $lot->id,
                             'lot_number' => $lot->lot_number,
                             'quantity' => $lot->quantity,
-                            'warehouse_location' => $lot->warehouse_location,
-                            'rack_number' => $lot->rack_number,
+                            'warehouse_locations' => $lot->warehouseLocations->map(fn($loc) => [
+                                'id' => $loc->id,
+                                'warehouse_location' => $loc->warehouse_location,
+                                'rack_number' => $loc->rack_number,
+                                'quantity' => $loc->quantity,
+                            ])->values(),
                             'description' => $lot->description,
                             'stock_check' => $check ? [
                                 'is_flagged' => true,
@@ -1152,16 +1171,46 @@ class ProductController extends Controller
     {
         $validated = $request->validate([
             'lot_number' => 'sometimes|required|string|max:100',
-            'warehouse_location' => 'nullable|string|max:100',
-            'rack_number' => 'nullable|string|max:100',
             'description' => 'nullable|string|max:255',
+            // Warehouse locations: array of { warehouse_location, rack_number, quantity }
+            'locations' => 'nullable|array',
+            'locations.*.warehouse_location' => 'nullable|string|max:100',
+            'locations.*.rack_number' => 'nullable|string|max:100',
+            'locations.*.quantity' => 'nullable|integer|min:0',
         ]);
         $lot = CatalogProductArticleLot::findOrFail($lotId);
-        $lot->update($validated);
+
+        // Update lot-level fields (lot_number, description)
+        $lot->update(collect($validated)->only(['lot_number', 'description'])->toArray());
+
+        // Upsert warehouse locations
+        if (!empty($validated['locations'])) {
+            foreach ($validated['locations'] as $locData) {
+                $wh   = $locData['warehouse_location'] ?? null;
+                $rack = $locData['rack_number'] ?? null;
+
+                // If same warehouse+rack combo already exists on this lot, update quantity
+                $existing = $lot->warehouseLocations()
+                    ->where('warehouse_location', $wh)
+                    ->where('rack_number', $rack)
+                    ->first();
+
+                if ($existing) {
+                    $existing->update(['quantity' => $locData['quantity'] ?? 0]);
+                } else {
+                    $lot->warehouseLocations()->create([
+                        'warehouse_location' => $wh,
+                        'rack_number' => $rack,
+                        'quantity' => $locData['quantity'] ?? 0,
+                    ]);
+                }
+            }
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Catalogue lot updated successfully',
-            'data' => $lot,
+            'data' => $lot->load('warehouseLocations'),
             'errors' => null,
         ], 200);
     }
@@ -1177,8 +1226,10 @@ class ProductController extends Controller
             'lot_number' => 'required|string|max:100',
             'quantity' => 'required|integer|min:1',
             'purchase_price' => 'required|numeric|min:0',
-            'warehouse_location' => 'nullable|string|max:100',
-            'rack_number' => 'nullable|string|max:100',
+            'locations' => 'nullable|array',
+            'locations.*.warehouse_location' => 'nullable|string|max:100',
+            'locations.*.rack_number' => 'nullable|string|max:100',
+            'locations.*.quantity' => 'nullable|integer|min:0',
             'description' => 'nullable|string|max:255',
             'supplier_id' => 'nullable|exists:suppliers,id',
         ]);
@@ -1189,14 +1240,36 @@ class ProductController extends Controller
                 'article_id' => $validated['article_id'],
                 'lot_number' => $validated['lot_number'],
                 'quantity' => $validated['quantity'],
-                'warehouse_location' => $validated['warehouse_location'] ?? null,
-                'rack_number' => $validated['rack_number'] ?? null,
                 'description' => $validated['description'] ?? null,
                 'supplier_id' => $validated['supplier_id'] ?? null,
                 'is_active' => true,
             ]);
 
-            // 2. Create corresponding StockLot for FIFO cost tracking
+            // 2. Create warehouse location records
+            if (!empty($validated['locations'])) {
+                foreach ($validated['locations'] as $locData) {
+                    $wh   = $locData['warehouse_location'] ?? null;
+                    $rack = $locData['rack_number'] ?? null;
+
+                    // If same warehouse+rack combo already exists, update quantity
+                    $existing = $lot->warehouseLocations()
+                        ->where('warehouse_location', $wh)
+                        ->where('rack_number', $rack)
+                        ->first();
+
+                    if ($existing) {
+                        $existing->update(['quantity' => $locData['quantity'] ?? 0]);
+                    } else {
+                        $lot->warehouseLocations()->create([
+                            'warehouse_location' => $wh,
+                            'rack_number' => $rack,
+                            'quantity' => $locData['quantity'] ?? 0,
+                        ]);
+                    }
+                }
+            }
+
+            // 3. Create corresponding StockLot for FIFO cost tracking
             $stockLot = StockLot::create([
                 'itemable_type' => CatalogProductArticleLot::class,
                 'itemable_id' => $lot->id,
@@ -1212,7 +1285,7 @@ class ProductController extends Controller
                 'success' => true,
                 'message' => 'Catalogue lot created successfully',
                 'data' => [
-                    'lot' => $lot,
+                    'lot' => $lot->load('warehouseLocations'),
                     'stock_lot' => $stockLot,
                 ],
                 'errors' => null,

@@ -14,8 +14,6 @@ class CatalogProductArticleLot extends Model
         'article_id',
         'lot_number',
         'quantity',
-        'warehouse_location',
-        'rack_number',
         'description',
         'supplier_id',
         'is_active',
@@ -32,6 +30,14 @@ class CatalogProductArticleLot extends Model
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * Warehouse locations for this lot (polymorphic).
+     */
+    public function warehouseLocations()
+    {
+        return $this->morphMany(WarehouseLocation::class, 'locatable');
     }
 
     /** Stock lots where this catalog lot is the itemable. */

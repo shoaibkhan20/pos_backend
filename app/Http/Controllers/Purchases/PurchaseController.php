@@ -80,7 +80,6 @@ class PurchaseController extends Controller
         });
 
         $purchases->setCollection($data);
-
         return response()->json([
             'success' => true,
             'data' => $purchases->items(),
@@ -116,6 +115,10 @@ class PurchaseController extends Controller
             'items.*.batch_number' => 'nullable|string|max:100',
             'items.*.warehouse_location' => 'nullable|string|max:255',
             'items.*.rack_number' => 'nullable|string|max:255',
+            'items.*.locations' => 'nullable|array',
+            'items.*.locations.*.warehouse_location' => 'nullable|string|max:255',
+            'items.*.locations.*.rack_number' => 'nullable|string|max:255',
+            'items.*.locations.*.quantity' => 'nullable|integer|min:0',
             'items.*.manufacture_date' => 'nullable|date',
             'items.*.expiry_date' => 'nullable|date',
             'items.*.received_date' => 'nullable|date',
@@ -167,8 +170,6 @@ class PurchaseController extends Controller
                         $lot->increment('quantity', $qty);
                         $lot->update([
                             'supplier_id' => $validated['supplier_id'] ?? $lot->supplier_id,
-                            'warehouse_location' => $item['warehouse_location'] ?? $lot->warehouse_location,
-                            'rack_number' => $item['rack_number'] ?? $lot->rack_number,
                             'status' => 'active',
                         ]);
                     } else {
@@ -177,10 +178,53 @@ class PurchaseController extends Controller
                             'lot_number' => $item['lot_number'],
                             'quantity' => $qty,
                             'supplier_id' => $validated['supplier_id'] ?? null,
-                            'warehouse_location' => $item['warehouse_location'] ?? null,
-                            'rack_number' => $item['rack_number'] ?? null,
                             'status' => 'active',
                         ]);
+                    }
+
+                    // Upsert multiple warehouse locations if provided
+                    if (!empty($item['locations'])) {
+                        foreach ($item['locations'] as $locData) {
+                            $wh   = $locData['warehouse_location'] ?? null;
+                            $rack = $locData['rack_number'] ?? null;
+                            $locQty = $locData['quantity'] ?? 0;
+
+                            if ($wh || $rack) {
+                                $existingLoc = $lot->warehouseLocations()
+                                    ->where('warehouse_location', $wh)
+                                    ->where('rack_number', $rack)
+                                    ->first();
+
+                                if ($existingLoc) {
+                                    $existingLoc->increment('quantity', $locQty);
+                                } else {
+                                    $lot->warehouseLocations()->create([
+                                        'warehouse_location' => $wh,
+                                        'rack_number' => $rack,
+                                        'quantity' => $locQty,
+                                    ]);
+                                }
+                            }
+                        }
+                    } elseif (!empty($item['warehouse_location']) || !empty($item['rack_number'])) {
+                        // Fallback to flat single location if provided
+                        $wh   = $item['warehouse_location'] ?? null;
+                        $rack = $item['rack_number'] ?? null;
+
+                        $existingLoc = $lot->warehouseLocations()
+                            ->where('warehouse_location', $wh)
+                            ->where('rack_number', $rack)
+                            ->first();
+
+                        if ($existingLoc) {
+                            $existingLoc->increment('quantity', $qty);
+                        } else {
+                            $lot->warehouseLocations()->create([
+                                'warehouse_location' => $wh,
+                                'rack_number' => $rack,
+                                'quantity' => $qty,
+                            ]);
+                        }
                     }
                     PurchaseItem::create([
                         'purchase_id' => $purchase->id,
