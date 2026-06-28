@@ -6,6 +6,13 @@ use Symfony\Component\Console\Input\ArgvInput;
 
 define('LARAVEL_START', microtime(true));
 
+// PHP 8.2+ on Windows counts sleep/usleep toward max_execution_time. Laravel's
+// `php artisan serve` parent spends most of its time in usleep(); without this,
+// the CLI limit (often 120s) kills the server even when idle.
+if (PHP_OS_FAMILY === 'Windows' && function_exists('set_time_limit')) {
+    @set_time_limit(0);
+}
+
 // Register the Composer autoloader...
 require __DIR__.'/vendor/autoload.php';
 

@@ -79,13 +79,9 @@ class UnitController extends Controller
         // 🔹 Check if this unit is used in products
         $isUsedInProducts = $unit->products()->exists();
 
-        // 🔹 Check if this unit is used in unit conversions (as from_unit or to_unit)
-        $isUsedInConversions = \App\Models\UnitConversion::where('from_unit_id', $unit->id)
-            ->orWhere('to_unit_id', $unit->id)
-            ->exists();
 
         // 🔹 If used anywhere, block deletion
-        if ($isUsedInProducts || $isUsedInConversions) {
+        if ($isUsedInProducts) {
             return response()->json([
                 'success' => false,
                 'message' => 'Cannot delete this unit because it is already in use by products or conversions.',

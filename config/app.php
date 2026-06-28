@@ -69,6 +69,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Max Execution Time (seconds)
+    |--------------------------------------------------------------------------
+    |
+    | How long PHP may run before timing out. Set to 0 to use the server default.
+    | Useful for reports and large POS queries on shared hosting (often 30s).
+    |
+    */
+
+    'max_execution_time' => (int) env('MAX_EXECUTION_TIME', 120),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

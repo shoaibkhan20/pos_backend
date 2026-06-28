@@ -768,7 +768,6 @@ class ProductController extends Controller
                 // Single / simple product — use the auto-created default variant
                 $qty     = $validated['quantity'] ?? 0;
                 $variant = $product->variants()->first();
-
                 if ($variant && $qty > 0) {
                     PurchaseItem::create([
                         'purchase_id'       => $purchase->id,
@@ -1090,7 +1089,6 @@ class ProductController extends Controller
             'prices.*.effective_from'       => 'nullable|date',
             'prices.*.effective_to'         => 'nullable|date|after_or_equal:prices.*.effective_from',
         ]);
-
         DB::beginTransaction();
 
         try {

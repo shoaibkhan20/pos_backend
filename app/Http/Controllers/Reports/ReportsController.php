@@ -29,7 +29,7 @@ class ReportsController extends Controller
      *   year  = year         (e.g. 2026)
      *   from_date / to_date  = date range
      */
-    private function applyDateFilters($query, Request $request, string $dateColumn): void
+    private function applyDateFilters($query, Request $request, string $dateColumn, bool $defaultToLast90Days = false): void
     {
         // Exact date filter
         if ($request->filled('date')) {
@@ -55,6 +55,11 @@ class ReportsController extends Controller
         if ($request->filled('to_date')) {
             $query->whereDate($dateColumn, '<=', $request->to_date);
         }
+
+        // Prevent unbounded full-table scans on transactional reports.
+        if ($defaultToLast90Days && !$request->filled('from_date') && !$request->filled('to_date')) {
+            $query->where($dateColumn, '>=', now()->subDays(90)->startOfDay());
+        }
     }
     /**
      * Stock Report
@@ -78,7 +83,7 @@ class ReportsController extends Controller
             ]);
 
         // Date filters on product created_at
-        $this->applyDateFilters($query, $request, 'created_at');
+        $this->applyDateFilters($query, $request, 'created_at', true);
 
         // Other filters
         if ($request->filled('category_id')) {
@@ -185,7 +190,7 @@ class ReportsController extends Controller
             ->with(['supplier:id,name'])
             ->orderByDesc('invoice_date');
 
-        $this->applyDateFilters($query, $request, 'invoice_date');
+        $this->applyDateFilters($query, $request, 'invoice_date', true);
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->supplier_id);
         }
@@ -223,7 +228,7 @@ class ReportsController extends Controller
             ->with(['customer', 'invoice', 'items', 'payments'])
             ->orderByDesc('sale_date');
 
-        $this->applyDateFilters($query, $request, 'sale_date');
+        $this->applyDateFilters($query, $request, 'sale_date', true);
         if ($request->filled('customer_id')) {
             $query->where('customer_id', $request->customer_id);
         }
@@ -281,7 +286,7 @@ class ReportsController extends Controller
             ->with('type:id,name')
             ->orderByDesc('date');
 
-        $this->applyDateFilters($query, $request, 'date');
+        $this->applyDateFilters($query, $request, 'date', true);
         if ($request->filled('expense_type_id')) {
             $query->where('expense_type_id', $request->expense_type_id);
         }
@@ -325,7 +330,7 @@ class ReportsController extends Controller
             ->with(['sale.invoice', 'customer', 'creator:id,name'])
             ->orderByDesc('created_at');
 
-        $this->applyDateFilters($query, $request, 'created_at');
+        $this->applyDateFilters($query, $request, 'created_at', true);
         if ($request->filled('refund_status')) {
             $query->where('refund_status', $request->refund_status);
         }
@@ -366,7 +371,7 @@ class ReportsController extends Controller
             ])
             ->orderByDesc('created_at');
 
-        $this->applyDateFilters($query, $request, 'created_at');
+        $this->applyDateFilters($query, $request, 'created_at', true);
 
         if ($request->filled('supplier_id')) {
             $query->whereHas('purchaseItem.purchase', function ($q) use ($request) {
@@ -409,7 +414,7 @@ class ReportsController extends Controller
             ->with(['customer', 'invoice'])
             ->where('user_id', $id)
             ->orderByDesc('sale_date');
-        $this->applyDateFilters($query, $request, 'sale_date');
+        $this->applyDateFilters($query, $request, 'sale_date', true);
         $salesList = $query->get()->map(function ($sale) {
             $paid = $sale->paidAmount();
             return [
