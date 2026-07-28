@@ -1,61 +1,164 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# POS System API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel-based backend REST API for a Point of Sale (POS) system — handles products, inventory, orders, customers, and payments.
 
-## About Laravel
+## What this is
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+This repo is the **backend only**. It exposes a REST API that a POS frontend (web, desktop, or mobile) can call to manage sales, stock, and customers.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Requirements
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP >= 8.2
+- Composer
+- MySQL (or your configured database)
+- Node.js (only if you're compiling frontend assets)
 
-## Learning Laravel
+## Getting Started
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```bash
+# 1. Clone the repo
+git clone <your-repo-url>
+cd <repo-folder>
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+# 2. Install dependencies
+composer install
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+# 3. Set up your environment file
+cp .env.example .env
+php artisan key:generate
 
-## Laravel Sponsors
+# 4. Configure your database in .env
+DB_DATABASE=pos_system
+DB_USERNAME=root
+DB_PASSWORD=
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+# 5. Before migrating, add yourself as a user
+# Open database/seeders/UserSeeder.php and add an entry with your
+# own name, email, and password so you have a login after seeding.
 
-### Premium Partners
+# 6. Run migrations (add --seed for sample data)
+php artisan migrate --seed
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+# 7. Start the server
+php artisan serve
+```
 
-## Contributing
+Your API will be running at `http://localhost:8000`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Authentication
 
-## Code of Conduct
+This API uses **[Laravel Sanctum](https://laravel.com/docs/sanctum)** token-based authentication.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+1. Log in to get a token:
+   ```
+   POST /api/login
+   Body: { "email": "user@example.com", "password": "yourpassword" }
+   ```
+2. Use the returned token on every request after that:
+   ```
+   Authorization: Bearer <your-token>
+   ```
 
-## Security Vulnerabilities
+> Update this section if your project uses a different auth method (e.g. Passport, JWT).
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Main API Endpoints
+
+These are the core endpoints you'll use most. Every group below also has related routes (update, delete, search, reports, etc.) — see [Full API Reference](#full-api-reference) to see all of them.
+
+**Auth**
+| Endpoint | Description |
+|---|---|
+| `POST /login` | Log in and get an access token |
+| `POST /logout` | Revoke the current token |
+| `GET /me` | Get the logged-in user's profile |
+| `POST /pin/login` | Log in with a PIN (fast cashier login) |
+
+**Products & Catalogue**
+| Endpoint | Description |
+|---|---|
+| `GET /products` | List all products |
+| `POST /products` | Create a product |
+| `GET /products/{id}` | Get a single product |
+| `PATCH /products/{id}` | Update a product |
+| `GET /categories` / `GET /brands` | List categories / brands |
+| `GET /batches` | List product batches |
+
+**POS (Point of Sale)**
+| Endpoint | Description |
+|---|---|
+| `GET /pos/products` | Get products available for sale on the till |
+| `POST /pos/sell` | Record a new sale |
+| `GET /pos/sales` | List past sales |
+| `GET /pos/invoice/{invoiceNumber}` | Look up a sale by invoice number |
+| `POST /pos/returns` | Process a return |
+
+**Customers & Suppliers**
+| Endpoint | Description |
+|---|---|
+| `GET /customers` | List customers |
+| `POST /customers` | Add a customer |
+| `POST /customer/{customerId}/pay-dues` | Record a customer paying off dues |
+| `GET /suppliers` | List suppliers |
+| `GET /supplier-payments` | List supplier payments |
+
+**Purchases & Inventory**
+| Endpoint | Description |
+|---|---|
+| `POST /purchases` | Record a new purchase |
+| `POST /purchases/{id}/receive` | Receive stock against a purchase |
+| `GET /inventory-report` | Current stock levels |
+| `POST /stock-check/flag` | Flag an item for a stock check |
+
+**Reports**
+| Endpoint | Description |
+|---|---|
+| `GET /reports/sales` | Sales report |
+| `GET /reports/stock` | Stock report |
+| `GET /reports/purchases` | Purchases report |
+| `GET /reports/expenses` | Expenses report |
+| `GET /reports/salesman/{id}` | Sales report for a specific salesman |
+
+**Users, Roles & Permissions**
+| Endpoint | Description |
+|---|---|
+| `GET /users` | List users |
+| `POST /roles` | Create a role with permissions |
+| `GET /roles` | List roles and their permissions |
+
+All routes above except `/login`, `/verify-otp`, and `/forgot-password` require the `Authorization: Bearer <token>` header.
+
+## Example Request
+
+```bash
+curl -X POST http://localhost:8000/api/pos/sell \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+        "customer_id": 1,
+        "items": [
+          { "product_id": 5, "quantity": 2 }
+        ]
+      }'
+```
+
+## Running Tests
+
+```bash
+php artisan test
+```
+
+## Full API Reference
+
+For a complete, always-current list of routes, run:
+
+```bash
+php artisan route:list --path=api
+```
+
+## Support
+
+If something doesn't work as expected, open an issue in this repo with the request you made and the error you got.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project is open-sourced under the [MIT license](https://opensource.org/licenses/MIT).
