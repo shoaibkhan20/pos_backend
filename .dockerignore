@@ -1,0 +1,12 @@
+vendor
+node_modules
+.git
+.gitignore
+docker-compose.override.yml
+README.md
+.env
+.phpunit.result.cache
+storage/framework/cache/data
+storage/framework/sessions
+storage/framework/views
+storage/logs

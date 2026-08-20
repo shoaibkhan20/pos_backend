@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pos_backend_app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: always
+    ports:
+      - '8000:8000'
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=mysql
+      - APP_ENV=production
+      - APP_DEBUG=false
+    volumes:
+      - storage_data:/var/www/html/storage
+
+  mysql:
+    image: mysql:8.1
+    container_name: pos_backend_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: pos_system
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - '3306:3306'
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
+  storage_data:
