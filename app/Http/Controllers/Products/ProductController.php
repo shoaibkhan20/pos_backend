@@ -405,12 +405,12 @@ class ProductController extends Controller
             'book_number' => 'nullable|string|max:100',
             'barcode' => 'nullable|string|max:100',
             // Non-variant specific
-            'quantity' => 'nullable|integer|min:0',
+            'quantity' => 'required_if:supplier_id,>0|integer|min:0',
             // Batch fields
             'warehouse_location' => 'nullable|string|max:100',
             'rack_number' => 'nullable|string|max:100',
             'base_price' => 'nullable|numeric|min:0',
-            'purchase_price' => 'required|numeric|min:0',
+            'purchase_price' => 'required_if:quantity,>0|numeric|min:0',
             'lot_number' => 'nullable|string|max:100',
             // Pricing
             'prices' => 'nullable|array',
@@ -827,9 +827,12 @@ class ProductController extends Controller
             }
         }
         // ─────────────────────────────────────────────────────────────────
-
         DB::commit();
-        return $this->formatResponse($product->id, 'Product Created Successfully');
+        return response()->json([
+            'success' => true,
+            'message' => 'Product created successfully',
+            'errors' => null,
+        ], 201);
     }
     public function show($id, $message = null): JsonResponse
     {

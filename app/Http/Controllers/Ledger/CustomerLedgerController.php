@@ -18,7 +18,7 @@ class CustomerLedgerController extends Controller
             'ledgerTransactions.sale.invoice',
             'ledgerTransactions.payment',
             'sales' => function ($query) {
-                $query->orderBy('id', 'desc');
+                $query->orderBy('sale_date', 'desc')->orderBy('id', 'desc');
             },
             'sales.payments',
             'sales.items.itemable',
@@ -110,7 +110,7 @@ class CustomerLedgerController extends Controller
             ];
         }) ?? collect();
         
-        $payments = $customer->ledgerTransactions?->map(function ($transaction) {
+        $payments = $customer->ledgerTransactions?->sortByDesc('id')->values()->map(function ($transaction) {
             return [
                 'id' => $transaction->id,
                 'date' => $transaction->created_at?->format('Y-m-d H:i:s'),
@@ -122,7 +122,7 @@ class CustomerLedgerController extends Controller
             ];
         }) ?? collect();
 
-        $ledgerTransactions = $customer->ledgerTransactions?->sortBy('id')->values()->map(function ($transaction) {
+        $ledgerTransactions = $customer->ledgerTransactions?->sortByDesc('id')->values()->map(function ($transaction) {
             return [
                 'date' => $transaction->created_at?->format('Y-m-d H:i:s'),
                 'description' => $transaction->remarks ?? '',
@@ -157,9 +157,6 @@ class CustomerLedgerController extends Controller
             'errors' => null,
         ]);
     }
-
-
-
     // public function customerInvoiceLedger($customerId)
     // {
     //     $customer = Customer::with([
