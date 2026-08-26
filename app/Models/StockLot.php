@@ -14,6 +14,11 @@ class StockLot extends Model
         'cost_price',
         'source',
         'supplier_id',
+        'expiry_date',
+    ];
+
+    protected $casts = [
+        'expiry_date' => 'date',
     ];
 
     public function itemable()

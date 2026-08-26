@@ -32,12 +32,14 @@ class Product extends Model
         'book_number',
         'is_variant_product',
         'barcode',
+        'expiry_threshold',
     ];
 
     protected $casts = [
         'applicable_tax' => 'decimal:2',
         'is_variant_product' => 'boolean',
         'base_unit_value' => 'integer',
+        'expiry_threshold' => 'integer',
     ];
 
     // 🔗 Relationships

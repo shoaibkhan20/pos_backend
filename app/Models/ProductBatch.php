@@ -19,7 +19,6 @@ class ProductBatch extends Model
         'has_variation',
         'batch_number',
         'manufacture_date',
-        'expiry_date',
         'quantity',
         'warehouse_location',
         'rack_number',
@@ -37,7 +36,6 @@ class ProductBatch extends Model
 
     protected $casts = [
         'manufacture_date' => 'date',
-        'expiry_date' => 'date',
         'received_date' => 'date',
         'quantity' => 'integer',
         'base_price' => 'decimal:2',

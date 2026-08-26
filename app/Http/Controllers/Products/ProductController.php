@@ -71,9 +71,10 @@ class ProductController extends Controller
             'variants.value:id,attribute_id,value',
             'variants.value.attribute:id,name',
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
-            'variants.stockLots:id,itemable_id,itemable_type,cost_price',
+            'variants.stockLots:id,itemable_id,itemable_type,cost_price,expiry_date',
             'prices.customerType:id,name,discount_rate',
             'articles.activeLots.warehouseLocations',
+            'articles.activeLots.stockLots:id,itemable_id,itemable_type,expiry_date',
             'articles.primaryImage',
             'articles.colors:name',
             'articles.shapes:name',
@@ -98,6 +99,7 @@ class ProductController extends Controller
                 'barcode',
                 'base_unit_name',
                 'base_unit_value',
+                'expiry_threshold',
             ]);
 
         // =============================
@@ -230,6 +232,7 @@ class ProductController extends Controller
                 'tax_rate' => optional($product->taxType)->rate,
                 'shape' => optional($product->articles->flatMap->shapes->first())->name,
                 'color' => optional($product->articles->flatMap->colors->first())->name,
+                'expiry_threshold' => $product->expiry_threshold,
                 // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
             $data['prices'] = $product->prices->map(fn($price) => [
@@ -280,7 +283,13 @@ class ProductController extends Controller
                         'attribute_id' => optional(optional($variant->value)->attribute)->id,
                         'value' => optional($variant->value)->value,
                         'value_id' => optional($variant->value)->id,
-
+                        'stock_lots' => $variant->stockLots->map(fn($sl) => [
+                            'id' => $sl->id,
+                            'quantity' => $sl->quantity,
+                            'remaining_qty' => $sl->remaining_qty,
+                            'cost_price' => $sl->cost_price,
+                            'expiry_date' => $sl->expiry_date?->toDateString(),
+                        ])->values(),
                     ];
                 });
                 $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
@@ -297,6 +306,13 @@ class ProductController extends Controller
                         'low_stock_threshold' => $variant->inventory->low_stock_threshold,
                         'reorder_level' => $variant->inventory->reorder_level,
                         'last_restocked' => $variant->inventory->last_restocked,
+                        'stock_lots' => $variant->stockLots->map(fn($sl) => [
+                            'id' => $sl->id,
+                            'quantity' => $sl->quantity,
+                            'remaining_qty' => $sl->remaining_qty,
+                            'cost_price' => $sl->cost_price,
+                            'expiry_date' => $sl->expiry_date?->toDateString(),
+                        ])->values(),
                     ] : null;
                 } else {
                     $data['is_catalogue_product'] = true;
@@ -320,6 +336,7 @@ class ProductController extends Controller
                                         'quantity' => $loc->quantity,
                                     ])->values(),
                                     'supplier' => optional($lot->supplier)->name,
+                                    'expiry_date' => $lot->stockLots->first()?->expiry_date?->toDateString(),
                                 ];
                             })->values(),
                         ];
@@ -404,6 +421,8 @@ class ProductController extends Controller
             'article_number' => 'nullable|string|max:100',
             'book_number' => 'nullable|string|max:100',
             'barcode' => 'nullable|string|max:100',
+            'expiry_date' => 'nullable|date',
+            'expiry_threshold' => 'nullable|integer|min:0',
             // Non-variant specific
             'quantity' => 'required_if:supplier_id,>0|integer|min:0',
             // Batch fields
@@ -423,6 +442,7 @@ class ProductController extends Controller
             'variants.*.variant_value_id' => 'required_with:variants|exists:variant_values,id',
             'variants.*.sku' => 'nullable|string|unique:product_variants,sku',
             'variants.*.quantity' => 'nullable|integer|min:0',
+            'variants.*.expiry_date' => 'nullable|date',
             // 'variants.*.purchase_price' => 'nullable|numeric|min:0',
             // Catalog-specific
             'articles' => 'nullable|array',
@@ -432,6 +452,7 @@ class ProductController extends Controller
             'articles.*.lots.*.lot_number' => 'required|string|max:100',
             'articles.*.lots.*.quantity' => 'required|integer|min:0',
             'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
+            'articles.*.lots.*.expiry_date' => 'nullable|date',
             'articles.*.lots.*.locations' => 'required|array|min:1',
             'articles.*.lots.*.locations.*.warehouse_location' => 'required|string|max:100',
             'articles.*.lots.*.locations.*.rack_number' => 'nullable|string|max:100',
@@ -501,6 +522,7 @@ class ProductController extends Controller
             'article_number' => $validated['article_number'] ?? null,
             'book_number' => $validated['book_number'] ?? null,
             'barcode' => $validated['barcode'] ?? null,
+            'expiry_threshold' => $validated['expiry_threshold'] ?? 10,
         ]);
 
         // ----------------------------
@@ -556,6 +578,7 @@ class ProductController extends Controller
                             'cost_price' => $v['purchase_price'] ?? $validated['purchase_price'],
                             'source' => 'Add Product',
                             'supplier_id' => $validated['supplier_id'] ?? null,
+                            'expiry_date' => $v['expiry_date'] ?? $validated['expiry_date'] ?? null,
                         ]);
                     }
                     Inventory::create([
@@ -583,7 +606,6 @@ class ProductController extends Controller
                 'rack_number' => $validated['rack_number'] ?? null,
                 'lot_number' => $validated['lot_number'] ?? null,
                 'manufacture_date' => null,
-                'expiry_date' => null,
                 'received_by' => auth()->id(),
                 'received_date' => now(),
                 'status' => 'active',
@@ -650,6 +672,7 @@ class ProductController extends Controller
                                     'cost_price' => $lotData['purchase_price'] ?? $validated['purchase_price'],
                                     'source' => 'Add Product',
                                     'supplier_id' => $lotData['supplier_id'] ?? $validated['supplier_id'] ?? null,
+                                    'expiry_date' => $lotData['expiry_date'] ?? $validated['expiry_date'] ?? null,
                                 ]);
                             }
                         }
@@ -689,6 +712,7 @@ class ProductController extends Controller
                     'cost_price' => $validated['purchase_price'],
                     'source' => 'Add Product',
                     'supplier_id' => $validated['supplier_id'] ?? null,
+                    'expiry_date' => $validated['expiry_date'] ?? null,
                 ]);
             }
 
@@ -709,7 +733,6 @@ class ProductController extends Controller
                 'batch_number' => $batchNumber,
                 'has_variation' => false,
                 'manufacture_date' => null,
-                'expiry_date' => null,
                 'quantity' => $validated['quantity'] ?? 0,
                 'warehouse_location' => $validated['warehouse_location'] ?? null,
                 'rack_number' => $validated['rack_number'] ?? null,
@@ -851,7 +874,7 @@ class ProductController extends Controller
                     ->where('is_active', true)
                     ->with([
                         'images:id,imageable_id,imageable_type,image_url,created_at',
-                        'lots' => fn($lq) => $lq->where('is_active', true)->with('warehouseLocations'),
+                        'lots' => fn($lq) => $lq->where('is_active', true)->with(['warehouseLocations', 'stockLots']),
                         'colors:name',
                         'shapes:name',
                     ]);
@@ -868,6 +891,7 @@ class ProductController extends Controller
                         'value:id,attribute_id,value',
                         'value.attribute:id,name',
                         'inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
+                        'stockLots',
                     ]);
             },
             // 🔹 Legacy batches (unchanged)
@@ -881,7 +905,6 @@ class ProductController extends Controller
                     'rack_number',
                     'lot_number',
                     'manufacture_date',
-                    'expiry_date',
                     'created_at',
                     'quantity',
                     'base_price',
@@ -908,6 +931,7 @@ class ProductController extends Controller
                 'book_number',
                 'is_variant_product',
                 'barcode',
+                'expiry_threshold',
             ])
             ->findOrFail($id);
         $productType = strtolower(optional($product->type)->name);
@@ -937,6 +961,7 @@ class ProductController extends Controller
             'tax_rate' => optional($product->taxType)->rate,
             'shape' => optional($product->articles->flatMap->shapes->first())->name, // first shape only
             'color' => optional($product->articles->flatMap->colors->first())->name, // first color only
+            'expiry_threshold' => $product->expiry_threshold,
         ];
 
         // =====================================================
@@ -1004,6 +1029,13 @@ class ProductController extends Controller
                         'flagged_by' => $check->flaggedBy->name,
                         'flagged_at' => $check->flagged_at->toDateTimeString(),
                     ] : ['is_flagged' => false],
+                    'stock_lots' => $variant->stockLots->map(fn($sl) => [
+                        'id' => $sl->id,
+                        'quantity' => $sl->quantity,
+                        'remaining_qty' => $sl->remaining_qty,
+                        'cost_price' => $sl->cost_price,
+                        'expiry_date' => $sl->expiry_date?->toDateString(),
+                    ])->values(),
                 ];
             });
         } elseif ($productType === 'catalogue') {
@@ -1031,6 +1063,7 @@ class ProductController extends Controller
                                 'quantity' => $loc->quantity,
                             ])->values(),
                             'description' => $lot->description,
+                            'expiry_date' => $lot->stockLots->first()?->expiry_date?->toDateString(),
                             'stock_check' => $check ? [
                                 'is_flagged' => true,
                                 'check_id' => $check->id,
@@ -1079,6 +1112,7 @@ class ProductController extends Controller
         } else {
 
             $inventory = $product->variants->first()?->inventory;
+            $variant = $product->variants->first();
 
             $data['inventory'] = [
                 'total_current_stock' => $inventory?->current_stock ?? 0,
@@ -1086,6 +1120,13 @@ class ProductController extends Controller
                 'total_reorder_level' => $inventory?->reorder_level ?? 0,
                 'total_batches' => $product->batches->count(),
                 'last_restocked' => $inventory?->last_restocked,
+                'stock_lots' => $variant ? $variant->stockLots->map(fn($sl) => [
+                    'id' => $sl->id,
+                    'quantity' => $sl->quantity,
+                    'remaining_qty' => $sl->remaining_qty,
+                    'cost_price' => $sl->cost_price,
+                    'expiry_date' => $sl->expiry_date?->toDateString(),
+                ])->values() : [],
             ];
         }
 
@@ -1246,6 +1287,7 @@ class ProductController extends Controller
             'locations.*.quantity' => 'nullable|integer|min:0',
             'description' => 'nullable|string|max:255',
             'supplier_id' => 'nullable|exists:suppliers,id',
+            'expiry_date' => 'nullable|date',
         ]);
         DB::beginTransaction();
         try {
@@ -1292,6 +1334,7 @@ class ProductController extends Controller
                 'cost_price' => $validated['purchase_price'],
                 'source' => 'Manual Entry',
                 'supplier_id' => $validated['supplier_id'] ?? null,
+                'expiry_date' => $validated['expiry_date'] ?? null,
             ]);
 
             DB::commit();

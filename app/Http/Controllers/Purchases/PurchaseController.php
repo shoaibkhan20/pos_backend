@@ -371,7 +371,6 @@ class PurchaseController extends Controller
                     'warehouse_location' => $p->batch->warehouse_location,
                     'rack_number' => $p->batch->rack_number,
                     'base_price' => $p->batch->base_price,
-                    'expiry_date' => $p->batch->expiry_date,
                 ] : null,
             ];
         });
@@ -433,6 +432,7 @@ class PurchaseController extends Controller
             'received_at' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
             'batch_no' => ['nullable', 'string'],
+            'expiry_date' => ['nullable', 'date'],
         ]);
 
         $purchase = Purchase::findOrFail($id);
@@ -470,6 +470,7 @@ class PurchaseController extends Controller
                     'cost_price' => $validated['purchase_price'],
                     'source' => 'Purchase Receiving',
                     'supplier_id' => $supplier_id,
+                    'expiry_date' => $validated['expiry_date'] ?? null,
                 ]);
             }
             // Auto-update Product Sale Prices based on receiving input

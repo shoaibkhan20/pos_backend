@@ -49,7 +49,6 @@ class ProductBatchController extends Controller
             'base_price' => 'nullable|numeric',
             'lot_number' => 'nullable|string',
             'manufacture_date' => 'nullable|date',
-            'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
             'quantity' => 'nullable|integer|min:0',
             'purchase_price' => 'nullable|numeric|min:0',
             'selling_price' => 'nullable|numeric|min:0',
@@ -86,7 +85,6 @@ class ProductBatchController extends Controller
             'base_price' => $validated['base_price'] ?? null,
             'lot_number' => $validated['lot_number'] ?? null,
             'manufacture_date' => $validated['manufacture_date'] ?? null,
-            'expiry_date' => $validated['expiry_date'] ?? null,
             'quantity' => $hasVariants ? 0 : ($validated['quantity'] ?? 0), // quantity stored at variant level if has variants
             'purchase_price' => $validated['purchase_price'] ?? null,
             'selling_price' => $validated['selling_price'] ?? null,
