@@ -21,7 +21,6 @@ class Product extends Model
         'product_type_id',
         'category_id',
         'brand_id',
-        'supplier_id', // single supplier for each product 
         'unit_id',
         'unit_value',
         'base_unit_name',
@@ -58,50 +57,32 @@ class Product extends Model
     }
     // Product.php
 
-    public function defaultSupplier()
+    /**
+     * Get all unique active suppliers from the product's active stock lots.
+     */
+    public function getActiveSuppliersAttribute()
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
+        // 1. Gather all suppliers from active stock lots of variants
+        $variantSuppliers = $this->variants->flatMap(function ($variant) {
+            return $variant->activeStockLots->map(fn($lot) => $lot->supplier);
+        });
+
+        // 2. Gather all suppliers from active stock lots of catalogue article lots
+        $catalogueSuppliers = $this->articles->flatMap(function ($article) {
+            return $article->activeLots->flatMap(function ($lot) {
+                return $lot->activeStockLots->map(fn($stockLot) => $stockLot->supplier);
+            });
+        });
+
+        return $variantSuppliers->concat($catalogueSuppliers)->filter()->unique('id')->values();
     }
 
     /**
-     * Dynamic supplier accessor — resolves from latest purchase first,
-     * then falls back to the default supplier.
+     * Dynamic supplier accessor — returns the first active supplier for backward compatibility.
      */
     public function getSupplierAttribute()
     {
-        // 1️⃣ Check latest purchase for this product
-        $latestPurchaseItem = PurchaseItem::where('itemable_type', static::class)
-            ->where('itemable_id', $this->id)
-            ->whereHas('purchase.supplier')
-            ->with('purchase.supplier')
-            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
-            ->orderBy('purchases.invoice_date', 'desc')
-            ->select('purchase_items.*')
-            ->first();
-
-        if ($latestPurchaseItem?->purchase?->supplier) {
-            return $latestPurchaseItem->purchase->supplier;
-        }
-
-        // 2️⃣ Check latest purchase for product variants
-        $variantIds = $this->variants->pluck('id');
-
-        if ($variantIds->isNotEmpty()) {
-            $latestVariantPurchaseItem = PurchaseItem::where('itemable_type', ProductVariant::class)
-                ->whereIn('itemable_id', $variantIds)
-                ->whereHas('purchase.supplier')
-                ->with('purchase.supplier')
-                ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
-                ->orderBy('purchases.invoice_date', 'desc')
-                ->select('purchase_items.*')
-                ->first();
-
-            if ($latestVariantPurchaseItem?->purchase?->supplier) {
-                return $latestVariantPurchaseItem->purchase->supplier;
-            }
-        }
-        // 3️⃣ Fallback to default supplier
-        return $this->getRelationValue('defaultSupplier');
+        return $this->active_suppliers->first();
     }
     public function unit()
     {

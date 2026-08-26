@@ -469,6 +469,7 @@ class PurchaseController extends Controller
                     'remaining_qty' => $stockQty,
                     'cost_price' => $validated['purchase_price'],
                     'source' => 'Purchase Receiving',
+                    'supplier_id' => $supplier_id,
                 ]);
             }
             // Auto-update Product Sale Prices based on receiving input

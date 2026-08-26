@@ -288,7 +288,6 @@ class ProductSeeder extends Seeder
                     'product_type_id' => $prodData['product_type_id'],
                     'category_id' => $prodData['category_id'],
                     'brand_id' => $prodData['brand_id'],
-                    'supplier_id' => $supplier->id,
                     'unit_id' => $prodData['unit_id'],
                     'unit_value' => $prodData['unit_value'],
                     'base_unit_name' => $prodData['base_unit_name'],
@@ -355,6 +354,7 @@ class ProductSeeder extends Seeder
                                 'remaining_qty' => $v['quantity'],
                                 'cost_price' => $purchasePrice,
                                 'source' => 'Add Product',
+                                'supplier_id' => $supplier->id,
                             ]);
 
                             // Purchase Item
@@ -424,6 +424,7 @@ class ProductSeeder extends Seeder
                                     'remaining_qty' => $lotData['quantity'],
                                     'cost_price' => $lotData['purchase_price'] ?? $purchasePrice,
                                     'source' => 'Add Product',
+                                    'supplier_id' => $supplier->id,
                                 ]);
 
                                 // Purchase Item
@@ -475,6 +476,7 @@ class ProductSeeder extends Seeder
                             'remaining_qty' => $prodData['quantity'],
                             'cost_price' => $purchasePrice,
                             'source' => 'Add Product',
+                            'supplier_id' => $supplier->id,
                         ]);
                         // Purchase Item
                         PurchaseItem::create([

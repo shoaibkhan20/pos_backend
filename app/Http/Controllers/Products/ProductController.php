@@ -91,7 +91,6 @@ class ProductController extends Controller
                 'category_id',
                 'brand_id',
                 'unit_id',
-                'supplier_id',
                 'description',
                 'tax_type_id',
                 'applicable_tax',
@@ -119,8 +118,11 @@ class ProductController extends Controller
                     ->orWhereHas('category', function ($categoryQuery) use ($searchQuery) {
                         $categoryQuery->where('name', 'like', "%{$searchQuery}%");
                     })
-                    // Search in supplier
-                    ->orWhereHas('supplier', function ($supplierQuery) use ($searchQuery) {
+                    // Search in supplier (via stock lots)
+                    ->orWhereHas('variants.activeStockLots.supplier', function ($supplierQuery) use ($searchQuery) {
+                        $supplierQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    ->orWhereHas('articles.activeLots.activeStockLots.supplier', function ($supplierQuery) use ($searchQuery) {
                         $supplierQuery->where('name', 'like', "%{$searchQuery}%");
                     })
                     // Search in unit
@@ -194,10 +196,14 @@ class ProductController extends Controller
                 $brandQuery->where('name', 'like', "%{$brandFilter}%");
             });
         }
-        // Filter by Supplier
+        // Filter by Supplier (via stock lots)
         if ($supplierFilter) {
-            $query->whereHas('supplier', function ($supplierQuery) use ($supplierFilter) {
-                $supplierQuery->where('name', 'like', "%{$supplierFilter}%");
+            $query->where(function ($q) use ($supplierFilter) {
+                $q->whereHas('variants.activeStockLots.supplier', function ($supplierQuery) use ($supplierFilter) {
+                    $supplierQuery->where('name', 'like', "%{$supplierFilter}%");
+                })->orWhereHas('articles.activeLots.activeStockLots.supplier', function ($supplierQuery) use ($supplierFilter) {
+                    $supplierQuery->where('name', 'like', "%{$supplierFilter}%");
+                });
             });
         }
         $paginator = $query->latest()->paginate($limit);
@@ -484,7 +490,6 @@ class ProductController extends Controller
             'product_type_id' => $productType->id,
             'category_id' => $validated['category_id'],
             'brand_id' => $validated['brand_id'] ?? null,
-            'supplier_id' => $validated['supplier_id'] ?? null,
             'unit_id' => $unit->id ?? null,
             'unit_value' => $validated['unit_value'] ?? null,
             'base_unit_name' => strtolower($validated['base_unit_name'] ?? null),
@@ -550,6 +555,7 @@ class ProductController extends Controller
                             'remaining_qty' => $v['quantity'],
                             'cost_price' => $v['purchase_price'] ?? $validated['purchase_price'],
                             'source' => 'Add Product',
+                            'supplier_id' => $validated['supplier_id'] ?? null,
                         ]);
                     }
                     Inventory::create([
@@ -620,7 +626,7 @@ class ProductController extends Controller
                                 'lot_number' => $lotData['lot_number'],
                                 'quantity' => $lotData['quantity'],
                                 'description' => $lotData['description'] ?? null,
-                                'supplier_id' => $lotData['supplier_id'] ?? $product->supplier_id,
+                                'supplier_id' => $lotData['supplier_id'] ?? $validated['supplier_id'] ?? null,
                                 'is_active' => true,
                             ]);
 
@@ -643,6 +649,7 @@ class ProductController extends Controller
                                     'remaining_qty' => $lotData['quantity'],
                                     'cost_price' => $lotData['purchase_price'] ?? $validated['purchase_price'],
                                     'source' => 'Add Product',
+                                    'supplier_id' => $lotData['supplier_id'] ?? $validated['supplier_id'] ?? null,
                                 ]);
                             }
                         }
@@ -681,6 +688,7 @@ class ProductController extends Controller
                     'remaining_qty' => $validated['quantity'],
                     'cost_price' => $validated['purchase_price'],
                     'source' => 'Add Product',
+                    'supplier_id' => $validated['supplier_id'] ?? null,
                 ]);
             }
 
@@ -888,7 +896,6 @@ class ProductController extends Controller
                 'category_id',
                 'brand_id',
                 'unit_id',
-                'supplier_id',
                 'base_unit_name',
                 'base_unit_value',
                 'description',
@@ -914,6 +921,10 @@ class ProductController extends Controller
             'applicable_tax' => (float) $product->applicable_tax,
             'brand' => optional($product->brand)->name,
             'supplier' => optional($product->supplier)->name,
+            'active_suppliers' => $product->active_suppliers->map(fn($s) => [
+                'id' => $s->id,
+                'name' => $s->name,
+            ])->values(),
             'category' => optional($product->category)->name,
             'unit' => optional($product->unit)->name,
             'base_unit_name' => $product->base_unit_name,
@@ -1277,6 +1288,7 @@ class ProductController extends Controller
                 'remaining_qty' => $validated['quantity'],
                 'cost_price' => $validated['purchase_price'],
                 'source' => 'Manual Entry',
+                'supplier_id' => $validated['supplier_id'] ?? null,
             ]);
 
             DB::commit();

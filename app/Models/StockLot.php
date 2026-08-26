@@ -13,10 +13,16 @@ class StockLot extends Model
         'remaining_qty',
         'cost_price',
         'source',
+        'supplier_id',
     ];
 
     public function itemable()
     {
         return $this->morphTo();
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class);
     }
 }
