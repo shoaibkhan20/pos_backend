@@ -1367,6 +1367,18 @@ class ProductController extends Controller
             'product_id' => 'required|exists:products,id',
             'article_number' => 'required|string|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'shape_id' => 'nullable|exists:catalogue_shapes,id',
+            'color_id' => 'nullable|exists:catalogue_colors,id',
+            'lots' => 'nullable|array',
+            'lots.*.lot_number' => 'required|string|max:100',
+            'lots.*.purchase_price' => 'required|numeric|min:0',
+            'lots.*.locations' => 'required|array|min:1',
+            'lots.*.locations.*.warehouse_location' => 'required|string|max:100',
+            'lots.*.locations.*.rack_number' => 'nullable|string|max:100',
+            'lots.*.locations.*.quantity' => 'required|integer|min:1',
+            'lots.*.description' => 'nullable|string|max:255',
+            'lots.*.supplier_id' => 'nullable|exists:suppliers,id',
+            'lots.*.expiry_date' => 'nullable|date',
         ]);
 
         DB::beginTransaction();
@@ -1389,13 +1401,90 @@ class ProductController extends Controller
                 ]);
             }
 
+            if (!empty($validated['shape_id'])) {
+                CatalogueProductAttribute::create([
+                    'article_id' => $article->id,
+                    'attributable_id' => $validated['shape_id'],
+                    'attributable_type' => CatalogueShape::class,
+                ]);
+            }
+
+            if (!empty($validated['color_id'])) {
+                CatalogueProductAttribute::create([
+                    'article_id' => $article->id,
+                    'attributable_id' => $validated['color_id'],
+                    'attributable_type' => CatalogueColor::class,
+                ]);
+            }
+
+            $createdLots = [];
+            if (!empty($validated['lots'])) {
+                foreach ($validated['lots'] as $lotData) {
+                    // Calculate quantity from warehouse locations
+                    $lotQty = 0;
+                    foreach ($lotData['locations'] as $locData) {
+                        $lotQty += (int) $locData['quantity'];
+                    }
+
+                    // 1. Create the catalogue lot
+                    $lot = CatalogProductArticleLot::create([
+                        'article_id' => $article->id,
+                        'lot_number' => $lotData['lot_number'],
+                        'quantity' => $lotQty,
+                        'description' => $lotData['description'] ?? null,
+                        'supplier_id' => $lotData['supplier_id'] ?? null,
+                        'is_active' => true,
+                    ]);
+
+                    // 2. Create warehouse location records
+                    foreach ($lotData['locations'] as $locData) {
+                        $wh   = $locData['warehouse_location'];
+                        $rack = $locData['rack_number'] ?? null;
+
+                        // If same warehouse+rack combo already exists, update quantity
+                        $existing = $lot->warehouseLocations()
+                            ->where('warehouse_location', $wh)
+                            ->where('rack_number', $rack)
+                            ->first();
+
+                        if ($existing) {
+                            $existing->update(['quantity' => $locData['quantity']]);
+                        } else {
+                            $lot->warehouseLocations()->create([
+                                'warehouse_location' => $wh,
+                                'rack_number' => $rack,
+                                'quantity' => $locData['quantity'],
+                            ]);
+                        }
+                    }
+
+                    // 3. Create corresponding StockLot for FIFO cost tracking
+                    $stockLot = StockLot::create([
+                        'itemable_type' => CatalogProductArticleLot::class,
+                        'itemable_id' => $lot->id,
+                        'quantity' => $lotQty,
+                        'remaining_qty' => $lotQty,
+                        'cost_price' => $lotData['purchase_price'],
+                        'source' => 'Manual Entry',
+                        'supplier_id' => $lotData['supplier_id'] ?? null,
+                        'expiry_date' => $lotData['expiry_date'] ?? null,
+                    ]);
+
+                    $createdLots[] = [
+                        'lot' => $lot->load('warehouseLocations'),
+                        'stock_lot' => $stockLot,
+                    ];
+                }
+            }
+
             DB::commit();
 
             return response()->json([
                 'success' => true,
                 'message' => 'Catalogue article created successfully',
                 'data' => [
-                    'article' => $article->load('images'),
+                    'article' => $article->load(['images', 'colors', 'shapes']),
+                    'lots' => $createdLots,
                 ],
                 'errors' => null,
             ], 201);
