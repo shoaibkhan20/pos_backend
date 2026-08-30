@@ -69,7 +69,7 @@ class ProductController extends Controller
             'variants.value:id,attribute_id,value',
             'variants.value.attribute:id,name',
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
-            'variants.stockLots:id,itemable_id,itemable_type,cost_price,expiry_date',
+            'variants.stockLots:id,itemable_id,itemable_type,quantity,remaining_qty,cost_price,expiry_date',
             'prices.customerType:id,name,discount_rate',
             'articles.activeLots.warehouseLocations',
             'articles.activeLots.stockLots:id,itemable_id,itemable_type,expiry_date',
@@ -310,7 +310,11 @@ class ProductController extends Controller
                         ])->values(),
                     ];
                 });
-                $totalStock = $product->variants->sum(fn($v) => $v->inventory->current_stock ?? 0);
+                // Sum remaining_qty from StockLots (source of truth). Fall back to inventory cache if no lots exist.
+                $totalStock = $product->variants->sum(function ($v) {
+                    $fromLots = $v->stockLots->sum('remaining_qty');
+                    return $fromLots > 0 ? $fromLots : ($v->inventory->current_stock ?? 0);
+                });
                 $data['inventory'] = [
                     'current_stock' => $totalStock,
                     'variants_count' => $product->variants->count(),
@@ -593,7 +597,7 @@ class ProductController extends Controller
             ]);
         }
         // ----------------------------
-        // ✅ PRODUCT TYPE HANDLING
+        // ✅ PRODUCT TYPE HANDLING   
         // ----------------------------
         if (strtolower($productType->name) === 'variable' && $validated['is_variant_product']) {
             // 🔹 Variable product logic (unchanged)
@@ -609,13 +613,13 @@ class ProductController extends Controller
                         'is_active' => true,
                     ]);
 
-                    if (!empty($v['quantity']) && !empty($validated['purchase_price'])) {
+                    if (!empty($v['quantity'])) {
                         \App\Models\StockLot::create([
                             'itemable_type' => \App\Models\ProductVariant::class,
                             'itemable_id' => $variant->id,
                             'quantity' => $v['quantity'],
                             'remaining_qty' => $v['quantity'],
-                            'cost_price' => $v['purchase_price'] ?? $validated['purchase_price'],
+                            'cost_price' => $v['purchase_price'] ?? $validated['purchase_price'] ?? 0,
                             'source' => 'Add Product',
                             'supplier_id' => $validated['supplier_id'] ?? null,
                             'expiry_date' => $v['expiry_date'] ?? $validated['expiry_date'] ?? null,
