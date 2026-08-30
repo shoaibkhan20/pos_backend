@@ -419,7 +419,6 @@ class ProductController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -472,7 +471,7 @@ class ProductController extends Controller
             'articles.*.image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'articles.*.lots' => 'nullable|array',
             'articles.*.lots.*.lot_number' => 'required|string|max:100',
-            'articles.*.lots.*.quantity' => 'required|integer|min:0',
+            'articles.*.lots.*.quantity' => 'nullable|integer|min:0',
             'articles.*.lots.*.purchase_price' => 'nullable|numeric|min:0',
             'articles.*.lots.*.expiry_date' => 'nullable|date',
             'articles.*.lots.*.locations' => 'required|array|min:1',
@@ -583,7 +582,6 @@ class ProductController extends Controller
                 ]);
             }
         }
-
         // ----------------------------
         // ✅ Product Images
         // ----------------------------
@@ -612,7 +610,6 @@ class ProductController extends Controller
                         'sku' => $autoSku,
                         'is_active' => true,
                     ]);
-
                     if (!empty($v['quantity'])) {
                         \App\Models\StockLot::create([
                             'itemable_type' => \App\Models\ProductVariant::class,
@@ -638,33 +635,6 @@ class ProductController extends Controller
                     ];
                 }
             }
-
-            $prefix = 'B' . now()->format('md');
-            $countToday = ProductBatch::whereDate('created_at', today())->count() + 1;
-            $batchNumber = strtoupper($prefix . '-' . str_pad($countToday, 3, '0', STR_PAD_LEFT));
-            $productBatch = ProductBatch::create([
-                'product_id' => $product->id,
-                'batch_number' => $batchNumber,
-                'has_variation' => true,
-                'warehouse_location' => $validated['warehouse_location'] ?? null,
-                'rack_number' => $validated['rack_number'] ?? null,
-                'lot_number' => $validated['lot_number'] ?? null,
-                'manufacture_date' => null,
-                'received_by' => auth()->id(),
-                'received_date' => now(),
-                'status' => 'active',
-                'remarks' => null,
-            ]);
-            foreach ($variants as $item) {
-                BatchVariant::create([
-                    'product_batch_id' => $productBatch->id,
-                    'variant_id' => $item['model']->id,
-                    'quantity' => $item['quantity'],
-                    'base_price' => $validated['base_price'] ?? null,
-                    'selling_price' => null,
-                    'applicable_tax' => $validated['applicable_tax'] ?? 0,
-                ]);
-            }
         } elseif (strtolower($productType->name) === 'catalogue') {
             // 🔹 catalogue product logic
             if (!empty($validated['articles'])) {
@@ -687,10 +657,13 @@ class ProductController extends Controller
                         }
                         // ✅ Lots
                         foreach ($articleData['lots'] ?? [] as $lotData) {
+                            // Calculate total quantity from warehouse locations
+                            $locationQuantity = collect($lotData['locations'] ?? [])
+                                ->sum(fn($location) => (int) ($location['quantity'] ?? 0));
                             $createdLot = CatalogProductArticleLot::create([
                                 'article_id' => $article->id,
                                 'lot_number' => $lotData['lot_number'],
-                                'quantity' => $lotData['quantity'],
+                                'quantity' => $locationQuantity,
                                 'description' => $lotData['description'] ?? null,
                                 'supplier_id' => $lotData['supplier_id'] ?? $validated['supplier_id'] ?? null,
                                 'is_active' => true,
@@ -711,8 +684,8 @@ class ProductController extends Controller
                                 \App\Models\StockLot::create([
                                     'itemable_type' => \App\Models\CatalogProductArticleLot::class,
                                     'itemable_id' => $createdLot->id,
-                                    'quantity' => $lotData['quantity'],
-                                    'remaining_qty' => $lotData['quantity'],
+                                    'quantity' => $locationQuantity,
+                                    'remaining_qty' => $locationQuantity,
                                     'cost_price' => $lotData['purchase_price'] ?? $validated['purchase_price'],
                                     'source' => 'Add Product',
                                     'supplier_id' => $lotData['supplier_id'] ?? $validated['supplier_id'] ?? null,
@@ -782,20 +755,20 @@ class ProductController extends Controller
         // a purchase — mirrors PurchaseController::store() exactly.
         // Only created when the product has a supplier AND purchase_price > 0.
         // ─────────────────────────────────────────────────────────────────
-        $supplierId    = $validated['supplier_id'] ?? null;
+        $supplierId = $validated['supplier_id'] ?? null;
         $purchasePrice = (float) ($validated['purchase_price'] ?? 0);
 
         if ($supplierId && $purchasePrice > 0) {
             // 1) Header — one Purchase per product creation
             $purchase = Purchase::create([
-                'supplier_id'    => $supplierId,
-                'invoice_no'     => null,
-                'invoice_date'   => now()->toDateString(),
-                'total_amount'   => 0,
-                'due_amount'     => 0,
-                'status'         => 'received',  // stock is in-hand immediately
+                'supplier_id' => $supplierId,
+                'invoice_no' => null,
+                'invoice_date' => now()->toDateString(),
+                'total_amount' => 0,
+                'due_amount' => 0,
+                'status' => 'received',  // stock is in-hand immediately
                 'payment_status' => 'due',
-                'notes'          => 'Auto-created on product addition',
+                'notes' => 'Auto-created on product addition',
             ]);
 
             $totalPurchaseAmount = 0;
@@ -807,14 +780,14 @@ class ProductController extends Controller
                     foreach ($article->activeLots as $lot) {
                         $lineTotal = $lot->quantity * $purchasePrice;
                         PurchaseItem::create([
-                            'purchase_id'       => $purchase->id,
-                            'itemable_type'     => CatalogProductArticleLot::class,
-                            'itemable_id'       => $lot->id,
-                            'batch_id'          => null,
-                            'quantity'          => $lot->quantity,
-                            'received_quantity'  => $lot->quantity, // already received
-                            'tax_percent'       => $validated['applicable_tax'] ?? 0,
-                            'status'            => 'received',
+                            'purchase_id' => $purchase->id,
+                            'itemable_type' => CatalogProductArticleLot::class,
+                            'itemable_id' => $lot->id,
+                            'batch_id' => null,
+                            'quantity' => $lot->quantity,
+                            'received_quantity' => $lot->quantity, // already received
+                            'tax_percent' => $validated['applicable_tax'] ?? 0,
+                            'status' => 'received',
                         ]);
                         $totalPurchaseAmount += $lineTotal;
                     }
@@ -822,7 +795,8 @@ class ProductController extends Controller
             } elseif ($validated['is_variant_product']) {
                 // One PurchaseItem per variant with quantity
                 foreach ($validated['variants'] as $v) {
-                    if (empty($v['quantity'])) continue;
+                    if (empty($v['quantity']))
+                        continue;
 
                     // Resolve the variant model we just created
                     $variantValue = VariantValue::find($v['variant_value_id']);
@@ -831,35 +805,36 @@ class ProductController extends Controller
                         ->where('sku', $autoSku)
                         ->first();
 
-                    if (!$variant) continue;
+                    if (!$variant)
+                        continue;
 
                     $lineTotal = $v['quantity'] * $purchasePrice;
                     PurchaseItem::create([
-                        'purchase_id'       => $purchase->id,
-                        'itemable_type'     => ProductVariant::class,
-                        'itemable_id'       => $variant->id,
-                        'batch_id'          => null,
-                        'quantity'          => $v['quantity'],
-                        'received_quantity'  => $v['quantity'],
-                        'tax_percent'       => $validated['applicable_tax'] ?? 0,
-                        'status'            => 'received',
+                        'purchase_id' => $purchase->id,
+                        'itemable_type' => ProductVariant::class,
+                        'itemable_id' => $variant->id,
+                        'batch_id' => null,
+                        'quantity' => $v['quantity'],
+                        'received_quantity' => $v['quantity'],
+                        'tax_percent' => $validated['applicable_tax'] ?? 0,
+                        'status' => 'received',
                     ]);
                     $totalPurchaseAmount += $lineTotal;
                 }
             } else {
                 // Single / simple product — use the auto-created default variant
-                $qty     = $validated['quantity'] ?? 0;
+                $qty = $validated['quantity'] ?? 0;
                 $variant = $product->variants()->first();
                 if ($variant && $qty > 0) {
                     PurchaseItem::create([
-                        'purchase_id'       => $purchase->id,
-                        'itemable_type'     => ProductVariant::class,
-                        'itemable_id'       => $variant->id,
-                        'batch_id'          => null,
-                        'quantity'          => $qty,
-                        'received_quantity'  => $qty,
-                        'tax_percent'       => $validated['applicable_tax'] ?? 0,
-                        'status'            => 'received',
+                        'purchase_id' => $purchase->id,
+                        'itemable_type' => ProductVariant::class,
+                        'itemable_id' => $variant->id,
+                        'batch_id' => null,
+                        'quantity' => $qty,
+                        'received_quantity' => $qty,
+                        'tax_percent' => $validated['applicable_tax'] ?? 0,
+                        'status' => 'received',
                     ]);
                     $totalPurchaseAmount = $qty * $purchasePrice;
                 }
@@ -867,14 +842,14 @@ class ProductController extends Controller
             // 3) Finalise purchase totals
             $purchase->update([
                 'total_amount' => $totalPurchaseAmount,
-                'due_amount'   => $totalPurchaseAmount,
+                'due_amount' => $totalPurchaseAmount,
             ]);
 
             // 4) Supplier ledger debit (we owe the supplier this amount)
             if ($totalPurchaseAmount > 0) {
                 $account = SupplierAccount::firstOrCreate(
                     ['supplier_id' => $supplierId],
-                    ['balance'     => 0]
+                    ['balance' => 0]
                 );
                 $this->ledgerService->debit(
                     $account,
@@ -1194,14 +1169,14 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
 
         $validated = $request->validate([
-            'name'        => 'sometimes|string|max:255',
+            'name' => 'sometimes|string|max:255',
             'description' => 'sometimes|nullable|string',
             // Prices — same shape as store()
-            'prices'                        => 'sometimes|nullable|array',
-            'prices.*.customer_type_id'     => 'required_with:prices|exists:customer_types,id',
-            'prices.*.price'                => 'required_with:prices|numeric|min:0',
-            'prices.*.effective_from'       => 'nullable|date',
-            'prices.*.effective_to'         => 'nullable|date|after_or_equal:prices.*.effective_from',
+            'prices' => 'sometimes|nullable|array',
+            'prices.*.customer_type_id' => 'required_with:prices|exists:customer_types,id',
+            'prices.*.price' => 'required_with:prices|numeric|min:0',
+            'prices.*.effective_from' => 'nullable|date',
+            'prices.*.effective_to' => 'nullable|date|after_or_equal:prices.*.effective_from',
             'color_id' => 'sometimes|nullable|exists:tags,id',
             'shape_id' => 'sometimes|nullable|exists:tags,id',
             'color_ids' => 'sometimes|nullable|array',
@@ -1216,7 +1191,7 @@ class ProductController extends Controller
              * ✅ 1. Update core product fields
              * ───────────────────────────────────── */
             $product->update([
-                'name'        => $validated['name']        ?? $product->name,
+                'name' => $validated['name'] ?? $product->name,
                 'description' => $validated['description'] ?? $product->description,
             ]);
 
@@ -1258,14 +1233,14 @@ class ProductController extends Controller
                     ProductPrice::updateOrCreate(
                         // 🔑 Lookup key — unique per product + customer type
                         [
-                            'product_id'       => $product->id,
+                            'product_id' => $product->id,
                             'customer_type_id' => $p['customer_type_id'],
                         ],
                         // 📝 Fields to set on create OR update
                         [
-                            'price'          => $p['price'],
+                            'price' => $p['price'],
                             'effective_from' => $p['effective_from'] ?? null,
-                            'effective_to'   => $p['effective_to']   ?? null,
+                            'effective_to' => $p['effective_to'] ?? null,
                         ]
                     );
                 }
@@ -1281,8 +1256,8 @@ class ProductController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Product update failed: ' . $e->getMessage(),
-                'data'    => null,
-                'errors'  => null,
+                'data' => null,
+                'errors' => null,
             ], 500);
         }
     }
@@ -1309,7 +1284,7 @@ class ProductController extends Controller
         // Upsert warehouse locations
         if (!empty($validated['locations'])) {
             foreach ($validated['locations'] as $locData) {
-                $wh   = $locData['warehouse_location'] ?? null;
+                $wh = $locData['warehouse_location'] ?? null;
                 $rack = $locData['rack_number'] ?? null;
 
                 // If same warehouse+rack combo already exists on this lot, update quantity
@@ -1372,7 +1347,7 @@ class ProductController extends Controller
             // 2. Create warehouse location records
             if (!empty($validated['locations'])) {
                 foreach ($validated['locations'] as $locData) {
-                    $wh   = $locData['warehouse_location'] ?? null;
+                    $wh = $locData['warehouse_location'] ?? null;
                     $rack = $locData['rack_number'] ?? null;
 
                     // If same warehouse+rack combo already exists, update quantity
@@ -1498,7 +1473,7 @@ class ProductController extends Controller
 
                     // 2. Create warehouse location records
                     foreach ($lotData['locations'] as $locData) {
-                        $wh   = $locData['warehouse_location'];
+                        $wh = $locData['warehouse_location'];
                         $rack = $locData['rack_number'] ?? null;
 
                         // If same warehouse+rack combo already exists, update quantity
