@@ -7,9 +7,7 @@ use App\Http\Services\SupplierLedgerService;
 use App\Models\BatchVariant;
 use App\Models\CatalogProductArticle;
 use App\Models\CatalogProductArticleLot;
-use App\Models\CatalogueColor;
-use App\Models\CatalogueProductAttribute;
-use App\Models\CatalogueShape;
+use App\Models\Tag;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
@@ -78,6 +76,8 @@ class ProductController extends Controller
             'articles.primaryImage',
             'articles.colors:name',
             'articles.shapes:name',
+            'colors:id,name',
+            'shapes:id,name',
             'activeStockCheck.flaggedBy',
             // Variant-level flags
             'variants.activeStockCheck.flaggedBy',
@@ -159,6 +159,14 @@ class ProductController extends Controller
                     // Search in shapes
                     ->orWhereHas('articles.shapes', function ($shapeQuery) use ($searchQuery) {
                         $shapeQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in product colors
+                    ->orWhereHas('colors', function ($colorQuery) use ($searchQuery) {
+                        $colorQuery->where('name', 'like', "%{$searchQuery}%");
+                    })
+                    // Search in product shapes
+                    ->orWhereHas('shapes', function ($shapeQuery) use ($searchQuery) {
+                        $shapeQuery->where('name', 'like', "%{$searchQuery}%");
                     });
             });
         }
@@ -182,14 +190,22 @@ class ProductController extends Controller
         }
         // Filter by Color
         if ($colorFilter) {
-            $query->whereHas('articles.colors', function ($colorQuery) use ($colorFilter) {
-                $colorQuery->where('name', 'like', "%{$colorFilter}%");
+            $query->where(function ($q) use ($colorFilter) {
+                $q->whereHas('colors', function ($colorQuery) use ($colorFilter) {
+                    $colorQuery->where('name', 'like', "%{$colorFilter}%");
+                })->orWhereHas('articles.colors', function ($colorQuery) use ($colorFilter) {
+                    $colorQuery->where('name', 'like', "%{$colorFilter}%");
+                });
             });
         }
         // Filter by Shape
         if ($shapeFilter) {
-            $query->whereHas('articles.shapes', function ($shapeQuery) use ($shapeFilter) {
-                $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
+            $query->where(function ($q) use ($shapeFilter) {
+                $q->whereHas('shapes', function ($shapeQuery) use ($shapeFilter) {
+                    $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
+                })->orWhereHas('articles.shapes', function ($shapeQuery) use ($shapeFilter) {
+                    $shapeQuery->where('name', 'like', "%{$shapeFilter}%");
+                });
             });
         }
         // Filter by Brand
@@ -230,8 +246,10 @@ class ProductController extends Controller
                 'type' => optional($product->type)->name,
                 'tax_type' => optional($product->taxType)->name,
                 'tax_rate' => optional($product->taxType)->rate,
-                'shape' => optional($product->articles->flatMap->shapes->first())->name,
-                'color' => optional($product->articles->flatMap->colors->first())->name,
+                'shape' => optional($product->shapes->first())->name ?? optional($product->articles->flatMap->shapes->first())->name,
+                'color' => optional($product->colors->first())->name ?? optional($product->articles->flatMap->colors->first())->name,
+                'shapes' => $product->shapes->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values(),
+                'colors' => $product->colors->map(fn($c) => ['id' => $c->id, 'name' => $c->name])->values(),
                 'expiry_threshold' => $product->expiry_threshold,
                 // 'purchase_prices' => $product->variants->flatMap->activeStockLots->pluck('cost_price')->values(),
             ];
@@ -459,8 +477,14 @@ class ProductController extends Controller
             'articles.*.lots.*.locations.*.quantity' => 'required|integer|min:0',
             'articles.*.lots.*.supplier_id' => 'nullable|exists:suppliers,id',
             'articles.*.lots.*.description' => 'nullable|string|max:255',
-            'articles.*.shape_id' => 'nullable|exists:catalogue_shapes,id',
-            'articles.*.color_id' => 'nullable|exists:catalogue_colors,id',
+            'articles.*.shape_id' => 'nullable|exists:tags,id',
+            'articles.*.color_id' => 'nullable|exists:tags,id',
+            'color_id' => 'nullable|exists:tags,id',
+            'shape_id' => 'nullable|exists:tags,id',
+            'color_ids' => 'nullable|array',
+            'color_ids.*' => 'exists:tags,id',
+            'shape_ids' => 'nullable|array',
+            'shape_ids.*' => 'exists:tags,id',
             // direct product image for single and variable product
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
@@ -524,6 +548,22 @@ class ProductController extends Controller
             'barcode' => $validated['barcode'] ?? null,
             'expiry_threshold' => $validated['expiry_threshold'] ?? 10,
         ]);
+
+        // Sync product-level colors and shapes
+        $productTags = [];
+        if (!empty($validated['color_ids'])) {
+            $productTags = array_merge($productTags, $validated['color_ids']);
+        } elseif (!empty($validated['color_id'])) {
+            $productTags[] = $validated['color_id'];
+        }
+        if (!empty($validated['shape_ids'])) {
+            $productTags = array_merge($productTags, $validated['shape_ids']);
+        } elseif (!empty($validated['shape_id'])) {
+            $productTags[] = $validated['shape_id'];
+        }
+        if (!empty($productTags)) {
+            $product->tags()->sync($productTags);
+        }
 
         // ----------------------------
         // ✅ Prices
@@ -677,18 +717,10 @@ class ProductController extends Controller
                             }
                         }
                         if (!empty($articleData['shape_id'])) {
-                            CatalogueProductAttribute::create([
-                                'article_id' => $article->id,
-                                'attributable_id' => $articleData['shape_id'],
-                                'attributable_type' => CatalogueShape::class,
-                            ]);
+                            $article->tags()->attach($articleData['shape_id']);
                         }
                         if (!empty($articleData['color_id'])) {
-                            CatalogueProductAttribute::create([
-                                'article_id' => $article->id,
-                                'attributable_id' => $articleData['color_id'],
-                                'attributable_type' => CatalogueColor::class,
-                            ]);
+                            $article->tags()->attach($articleData['color_id']);
                         }
                     }
                 }
@@ -868,6 +900,8 @@ class ProductController extends Controller
             'prices.customerType:id,name,discount_rate',
             // 🔹 Product-level images (single / variable)
             'images:id,imageable_id,imageable_type,image_url,display_order,created_at',
+            'colors:id,name',
+            'shapes:id,name',
             // 🔹 Catalogue articles
             'articles' => function ($q) {
                 $q->select('id', 'product_id', 'article_number', 'is_active')
@@ -959,8 +993,10 @@ class ProductController extends Controller
             'type' => optional($product->type)->name,
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
-            'shape' => optional($product->articles->flatMap->shapes->first())->name, // first shape only
-            'color' => optional($product->articles->flatMap->colors->first())->name, // first color only
+            'shape' => optional($product->shapes->first())->name ?? optional($product->articles->flatMap->shapes->first())->name, // first shape only
+            'color' => optional($product->colors->first())->name ?? optional($product->articles->flatMap->colors->first())->name, // first color only
+            'shapes' => $product->shapes->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values(),
+            'colors' => $product->colors->map(fn($c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'expiry_threshold' => $product->expiry_threshold,
         ];
 
@@ -1162,6 +1198,12 @@ class ProductController extends Controller
             'prices.*.price'                => 'required_with:prices|numeric|min:0',
             'prices.*.effective_from'       => 'nullable|date',
             'prices.*.effective_to'         => 'nullable|date|after_or_equal:prices.*.effective_from',
+            'color_id' => 'sometimes|nullable|exists:tags,id',
+            'shape_id' => 'sometimes|nullable|exists:tags,id',
+            'color_ids' => 'sometimes|nullable|array',
+            'color_ids.*' => 'exists:tags,id',
+            'shape_ids' => 'sometimes|nullable|array',
+            'shape_ids.*' => 'exists:tags,id',
         ]);
         DB::beginTransaction();
 
@@ -1173,6 +1215,28 @@ class ProductController extends Controller
                 'name'        => $validated['name']        ?? $product->name,
                 'description' => $validated['description'] ?? $product->description,
             ]);
+
+            if ($request->has('color_ids') || $request->has('color_id')) {
+                $colorsToSync = [];
+                if ($request->has('color_ids')) {
+                    $colorsToSync = $validated['color_ids'] ?? [];
+                } elseif ($request->has('color_id')) {
+                    $colorsToSync = $validated['color_id'] ? [$validated['color_id']] : [];
+                }
+                $existingShapes = $product->shapes()->pluck('tags.id')->toArray();
+                $product->tags()->sync(array_merge($colorsToSync, $existingShapes));
+            }
+
+            if ($request->has('shape_ids') || $request->has('shape_id')) {
+                $shapesToSync = [];
+                if ($request->has('shape_ids')) {
+                    $shapesToSync = $validated['shape_ids'] ?? [];
+                } elseif ($request->has('shape_id')) {
+                    $shapesToSync = $validated['shape_id'] ? [$validated['shape_id']] : [];
+                }
+                $existingColors = $product->colors()->pluck('tags.id')->toArray();
+                $product->tags()->sync(array_merge($shapesToSync, $existingColors));
+            }
 
             /** ─────────────────────────────────────
              * ✅ 2. Sync prices
@@ -1367,8 +1431,8 @@ class ProductController extends Controller
             'product_id' => 'required|exists:products,id',
             'article_number' => 'required|string|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'shape_id' => 'nullable|exists:catalogue_shapes,id',
-            'color_id' => 'nullable|exists:catalogue_colors,id',
+            'shape_id' => 'nullable|exists:tags,id',
+            'color_id' => 'nullable|exists:tags,id',
             'lots' => 'nullable|array',
             'lots.*.lot_number' => 'required|string|max:100',
             'lots.*.purchase_price' => 'required|numeric|min:0',
@@ -1402,19 +1466,11 @@ class ProductController extends Controller
             }
 
             if (!empty($validated['shape_id'])) {
-                CatalogueProductAttribute::create([
-                    'article_id' => $article->id,
-                    'attributable_id' => $validated['shape_id'],
-                    'attributable_type' => CatalogueShape::class,
-                ]);
+                $article->tags()->attach($validated['shape_id']);
             }
 
             if (!empty($validated['color_id'])) {
-                CatalogueProductAttribute::create([
-                    'article_id' => $article->id,
-                    'attributable_id' => $validated['color_id'],
-                    'attributable_type' => CatalogueColor::class,
-                ]);
+                $article->tags()->attach($validated['color_id']);
             }
 
             $createdLots = [];
@@ -1526,6 +1582,8 @@ class ProductController extends Controller
             'variants.inventory:id,variant_id,current_stock,low_stock_threshold,reorder_level,last_restocked',
             // 🔹 Product-level prices
             'prices.customerType:id,name,discount_rate',
+            'colors:id,name',
+            'shapes:id,name',
         ])
             ->select([
                 'id',
@@ -1562,6 +1620,10 @@ class ProductController extends Controller
             'tax_type' => optional($product->taxType)->name,
             'tax_rate' => optional($product->taxType)->rate,
 
+            'shape' => optional($product->shapes->first())->name,
+            'color' => optional($product->colors->first())->name,
+            'shapes' => $product->shapes->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values(),
+            'colors' => $product->colors->map(fn($c) => ['id' => $c->id, 'name' => $c->name])->values(),
         ];
         // ✅ Product-level images
         $primary = $product->images->firstWhere('is_primary', true)

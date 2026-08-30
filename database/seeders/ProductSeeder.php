@@ -5,9 +5,7 @@ namespace Database\Seeders;
 use App\Models\Brand;
 use App\Models\CatalogProductArticle;
 use App\Models\CatalogProductArticleLot;
-use App\Models\CatalogueColor;
-use App\Models\CatalogueProductAttribute;
-use App\Models\CatalogueShape;
+use App\Models\Tag;
 use App\Models\Category;
 use App\Models\CustomerType;
 use App\Models\Image;
@@ -87,10 +85,10 @@ class ProductSeeder extends Seeder
         );
 
         // Catalogue attributes
-        $rectangleShape = CatalogueShape::firstOrCreate(['name' => 'Rectangle']);
-        $squareShape = CatalogueShape::firstOrCreate(['name' => 'Square']);
-        $crimsonColor = CatalogueColor::firstOrCreate(['name' => 'Crimson'], ['hex_code' => '#DC143C']);
-        $navyColor = CatalogueColor::firstOrCreate(['name' => 'Navy'], ['hex_code' => '#000080']);
+        $rectangleShape = Tag::firstOrCreate(['name' => 'Rectangle', 'type' => 'shape']);
+        $squareShape = Tag::firstOrCreate(['name' => 'Square', 'type' => 'shape']);
+        $crimsonColor = Tag::firstOrCreate(['name' => 'Crimson', 'type' => 'color']);
+        $navyColor = Tag::firstOrCreate(['name' => 'Navy', 'type' => 'color']);
 
         // Color and size variant values
         $redVal = VariantValue::where('value', 'Red')->first();
@@ -443,19 +441,11 @@ class ProductSeeder extends Seeder
                         }
                         // Shapes and Colors attributes
                         if (!empty($artData['shape_id'])) {
-                            CatalogueProductAttribute::create([
-                                'article_id' => $article->id,
-                                'attributable_id' => $artData['shape_id'],
-                                'attributable_type' => CatalogueShape::class,
-                            ]);
+                            $article->tags()->attach($artData['shape_id']);
                         }
 
                         if (!empty($artData['color_id'])) {
-                            CatalogueProductAttribute::create([
-                                'article_id' => $article->id,
-                                'attributable_id' => $artData['color_id'],
-                                'attributable_type' => CatalogueColor::class,
-                            ]);
+                            $article->tags()->attach($artData['color_id']);
                         }
                     }
                 } else {

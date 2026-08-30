@@ -160,4 +160,18 @@ class Product extends Model
         return $this->hasMany(CatalogProductArticle::class);
     }
 
+    public function tags()
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
+    }
+
+    public function colors()
+    {
+        return $this->tags()->where('type', 'color');
+    }
+
+    public function shapes()
+    {
+        return $this->tags()->where('type', 'shape');
+    }
 }

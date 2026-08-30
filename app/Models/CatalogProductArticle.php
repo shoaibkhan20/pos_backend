@@ -65,32 +65,19 @@ class CatalogProductArticle extends Model
         return $this->activeLots()->sum('quantity');
     }
 
-    public function catalogueAttribute()
+    public function tags()
     {
-        return $this->hasMany(CatalogueProductAttribute::class, 'article_id');
+        return $this->morphToMany(Tag::class, 'taggable');
     }
 
-    /**
-     * Article Colors
-     */
     public function colors()
     {
-        return $this->morphedByMany(
-            CatalogueColor::class,
-            'attributable',
-            'catalogue_product_attributes',
-            'article_id'
-        );
+        return $this->tags()->where('type', 'color');
     }
 
     public function shapes()
     {
-        return $this->morphedByMany(
-            CatalogueShape::class,
-            'attributable',
-            'catalogue_product_attributes',
-            'article_id'
-        );
+        return $this->tags()->where('type', 'shape');
     }
 }
 

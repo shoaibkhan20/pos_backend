@@ -30,8 +30,7 @@ use App\Http\Controllers\Suppliers\SupplierPaymentsController;
 use App\Http\Controllers\Users\AuthController;
 use App\Http\Controllers\Users\RolePermissionController;
 use App\Http\Controllers\Users\UserController;
-use App\Http\Controllers\Products\CatalogueColorController;
-use App\Http\Controllers\Products\CatalogueShapeController;
+use App\Http\Controllers\Products\TagController;
 use App\Http\Controllers\Reports\ReportsController;
 use App\Http\Controllers\Books\CatalogueBooksController;
 use App\Http\Controllers\Books\CatalogueBookCategoryController;
@@ -136,9 +135,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // variations
     Route::apiResource('variations', VariantAttributeController::class);
     Route::delete('/variations/value/{id}', [VariantAttributeController::class, 'destroyValue']);
-    // Catalogue product attributes
-    Route::apiResource('catalogue-colors', CatalogueColorController::class);
-    Route::apiResource('catalogue-shapes', CatalogueShapeController::class);
+    // Generic polymorphic tag attributes
+    Route::apiResource('tags', TagController::class);
+    // Legacy support endpoints
+    Route::get('catalogue-colors', [TagController::class, 'indexColors']);
+    Route::post('catalogue-colors', [TagController::class, 'storeColor']);
+    Route::get('catalogue-colors/{id}', [TagController::class, 'show']);
+    Route::patch('catalogue-colors/{id}', [TagController::class, 'update']);
+    Route::delete('catalogue-colors/{id}', [TagController::class, 'destroy']);
+
+    Route::get('catalogue-shapes', [TagController::class, 'indexShapes']);
+    Route::post('catalogue-shapes', [TagController::class, 'storeShape']);
+    Route::get('catalogue-shapes/{id}', [TagController::class, 'show']);
+    Route::patch('catalogue-shapes/{id}', [TagController::class, 'update']);
+    Route::delete('catalogue-shapes/{id}', [TagController::class, 'destroy']);
     // products
     Route::post('/products', [ProductController::class, 'store']);
     Route::get('/products', [ProductController::class, 'index']);
