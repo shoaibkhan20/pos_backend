@@ -161,7 +161,6 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // catalogue lots
     Route::post('catalogue-lots', [ProductController::class, 'addCatalogueLot']);
     Route::patch('catalogue-lots/{lot}', [ProductController::class, 'updateCatalogLot']);
-
     // Stock Check 
     Route::post('stock-check/flag', [StockCheckController::class, 'flag']);
     Route::post('stock-check/status', [StockCheckController::class, 'status']);
@@ -183,8 +182,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('expenses', ExpenseController::class);
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
-    Route::post('/settings/save', [SettingController::class, 'save']);
+    Route::post('/settings', [SettingController::class, 'save']);
+    Route::post('/settings/upload', [SettingController::class, 'upload']);
+    // Route::post('/settings/save', [SettingController::class, 'save']);
     Route::apiResource('/settings/payment-options', PaymentOptionController::class);
+    Route::delete('/settings/delete', [SettingController::class, 'destroy']);
     // Suppliers
     Route::apiResource('/suppliers', SupplierController::class);
     Route::patch('/suppliers/{id}/status', [SupplierController::class, 'updateStatus']);
