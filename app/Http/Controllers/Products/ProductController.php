@@ -1152,6 +1152,39 @@ class ProductController extends Controller
             'errors' => null,
         ]);
     }
+
+    /**
+     * Display a listing of soft-deleted products.
+     */
+    public function trashedProducts(Request $request): JsonResponse
+    {
+        $limit = max(1, min((int) $request->query('limit', 10), 100));
+        $searchQuery = $request->query('search');
+
+        $query = Product::onlyTrashed()
+            ->with([
+                'brand:id,name',
+                'category:id,name',
+                'unit:id,name,abbreviation',
+                'type:id,name',
+            ])
+            ->when($searchQuery, function ($query, $searchQuery) {
+                $query->where(function ($query) use ($searchQuery) {
+                    $query->where('name', 'like', "%{$searchQuery}%")
+                        ->orWhere('sku_prefix', 'like', "%{$searchQuery}%")
+                        ->orWhere('barcode', 'like', "%{$searchQuery}%");
+                });
+            })
+            ->latest('deleted_at');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Soft-deleted products retrieved successfully',
+            'data' => $query->paginate($limit),
+            'errors' => null,
+        ]);
+    }
+
     /**
      * Show the form for editing the specified resource.
      */
@@ -1536,8 +1569,33 @@ class ProductController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Product $product)
+    public function destroy($id): JsonResponse
     {
+        $product = Product::findOrFail($id);
+        $product->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product deleted successfully',
+            'data' => null,
+            'errors' => null,
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted product.
+     */
+    public function restore($id): JsonResponse
+    {
+        $product = Product::onlyTrashed()->findOrFail($id);
+        $product->restore();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product restored successfully',
+            'data' => $product->fresh(),
+            'errors' => null,
+        ]);
     }
 
     /**

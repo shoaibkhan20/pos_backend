@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
-use App\Traits\LogsActivity;
 use App\Traits\HasStockCheck;
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Class Product
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Product extends Model
 {
-    use HasFactory, LogsActivity, HasStockCheck;
+    use HasFactory, HasStockCheck, LogsActivity, SoftDeletes;
 
     protected $fillable = [
         'name',
@@ -66,13 +67,13 @@ class Product extends Model
     {
         // 1. Gather all suppliers from active stock lots of variants
         $variantSuppliers = $this->variants->flatMap(function ($variant) {
-            return $variant->activeStockLots->map(fn($lot) => $lot->supplier);
+            return $variant->activeStockLots->map(fn ($lot) => $lot->supplier);
         });
 
         // 2. Gather all suppliers from active stock lots of catalogue article lots
         $catalogueSuppliers = $this->articles->flatMap(function ($article) {
             return $article->activeLots->flatMap(function ($lot) {
-                return $lot->activeStockLots->map(fn($stockLot) => $stockLot->supplier);
+                return $lot->activeStockLots->map(fn ($stockLot) => $stockLot->supplier);
             });
         });
 
@@ -86,6 +87,7 @@ class Product extends Model
     {
         return $this->active_suppliers->first();
     }
+
     public function unit()
     {
         return $this->belongsTo(Unit::class);
