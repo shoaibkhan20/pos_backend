@@ -13,6 +13,7 @@ class CategoryController extends Controller
             ->orderBy('id','asc')
             ->whereNull('parent_id') // only top-level categories
             ->select('id', 'name', 'created_at')
+            ->withCount('products')
             ->orderBy('name')
             ->get();
 
@@ -22,6 +23,7 @@ class CategoryController extends Controller
                 'name' => $category->name,
                 'created_at' => $category->created_at ? $category->created_at->format('Y-m-d') : null,
                 'created_by' => $category->creator ? $category->creator->name : 'N/A',
+                'total_product' => $category->products_count,
             ];
         });
 
@@ -76,10 +78,69 @@ class CategoryController extends Controller
 
     public function show(Category $category)
     {
+        $category->loadCount('products')->load([
+            'products' => function ($query) {
+                $query->select('id', 'category_id', 'brand_id', 'product_type_id', 'name', 'is_variant_product')
+                    ->with([
+                        'brand:id,name',
+                        'type:id,name',
+                        'images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
+                        'variants:id,product_id',
+                        'variants.inventory:id,variant_id,current_stock',
+                        'variants.stockLots:id,itemable_id,itemable_type,remaining_qty',
+                        'articles:id,product_id',
+                        'articles.images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
+                        'articles.activeLots:id,article_id,quantity,is_active',
+                    ]);
+            },
+        ]);
+
+        $products = $category->products->map(function ($product) {
+            $isCatalogue = strtolower($product->type?->name ?? '') === 'catalogue';
+
+            if ($isCatalogue) {
+                $images = $product->articles->flatMap->images;
+                $image = $images->firstWhere('is_primary', true)
+                    ?? $images->sortByDesc('created_at')->first();
+
+                $totalStock = $product->articles
+                    ->flatMap->activeLots
+                    ->sum('quantity');
+            } else {
+                $image = $product->images->firstWhere('is_primary', true)
+                    ?? $product->images->sortByDesc('created_at')->first();
+
+                $totalStock = $product->is_variant_product
+                    ? $product->variants->sum(function ($variant) {
+                        $stockFromLots = $variant->stockLots->sum('remaining_qty');
+
+                        return $stockFromLots > 0
+                            ? $stockFromLots
+                            : ($variant->inventory?->current_stock ?? 0);
+                    })
+                    : ($product->variants->first()?->inventory?->current_stock ?? 0);
+            }
+
+            return [
+                'id' => $product->id,
+                'image' => $image ? asset('storage/'.$image->image_url) : null,
+                'name' => $product->name,
+                'brand' => $product->brand?->name,
+                'product_type' => $product->type?->name,
+                'total_stock' => $totalStock,
+            ];
+        })->values();
+
         return response()->json([
             'success' => true,
             'message' => 'Category details fetched successfully',
-            'data' => $category,
+            'data' => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'parent_id' => $category->parent_id,
+                'total_product' => $category->products_count,
+                'products' => $products,
+            ],
             'errors' => null,
         ], 200);
     }
