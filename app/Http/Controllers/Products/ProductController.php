@@ -1725,7 +1725,7 @@ class ProductController extends Controller
     public function addImage(Request $request, $productId)
     {
         $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:2096',
         ]);
         $product = Product::findOrFail($productId);
         $path = $request->file('image')->store('products', 'public');
