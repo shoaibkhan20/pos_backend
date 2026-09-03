@@ -4,25 +4,22 @@ namespace App\Http\Controllers\Ledger;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\PosReturn;
+use App\Models\SalePayment;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Psy\Command\WhereamiCommand;
 
 class CustomerLedgerController extends Controller
 {
 
-    public function customerInvoiceLedger($customerId)
+    public function customerInvoiceLedger(Request $request, $customerId)
     {
+        $limit = max(1, min((int) $request->query('limit', 10), 100));
+
         $customer = Customer::with([
             'ledger',
             'ledgerTransactions.sale.invoice',
             'ledgerTransactions.payment',
-            'sales' => function ($query) {
-                $query->orderBy('sale_date', 'desc')->orderBy('id', 'desc');
-            },
-            'sales.payments',
-            'sales.items.itemable',
-            'sales.items.returns',
         ])->find($customerId);
 
         if (!$customer) {
@@ -33,19 +30,33 @@ class CustomerLedgerController extends Controller
                 'errors' => ['customer' => 'Invalid customer ID'],
             ], 404);
         }
-        $totalReceived = 0.0;
-        $totalInvoicesAmount = 0.0;
-        $totalReturned = 0.0;
-        $ledger = $customer->sales?->map(function ($sale) use (&$totalReceived, &$totalInvoicesAmount, &$totalReturned) {
+        $salesPaginator = $customer->sales()
+            ->with([
+                'invoice',
+                'payments',
+                'returns',
+                'items.itemable',
+                'items.returns',
+            ])
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->paginate($limit);
+
+        $totalInvoicesAmount = (float) $customer->sales()->sum('grand_total');
+        $totalReceived = (float) SalePayment::whereHas('sale', function ($query) use ($customerId) {
+            $query->where('customer_id', $customerId);
+        })->sum('amount');
+        $totalReturned = (float) PosReturn::whereHas('sale', function ($query) use ($customerId) {
+            $query->where('customer_id', $customerId);
+        })->sum('total_amount');
+
+        $ledger = $salesPaginator->getCollection()->map(function ($sale) {
             /* ===============================
              | Financials                    
              =============================== */
             $paymentsTotal = (float) ($sale->payments?->sum('amount') ?? 0);
             $invoiceTotal = (float) $sale->grand_total;
             $balance = $invoiceTotal - $paymentsTotal;
-            $totalReturned += (float) ($sale->returns?->sum('total_amount') ?? 0);
-            $totalInvoicesAmount += $invoiceTotal;
-            $totalReceived += $paymentsTotal;
             /* ===============================
             | Items (Polymorphic – Correct Usage)
              =============================== */
@@ -144,10 +155,20 @@ class CustomerLedgerController extends Controller
                 'phone' => $customer->phone,
                 'balance' => (float) ($customer->ledger?->balance ?? 0),
                 'ledger' => $ledger,
+                'pagination' => [
+                    'current_page' => $salesPaginator->currentPage(),
+                    'per_page' => $salesPaginator->perPage(),
+                    'total' => $salesPaginator->total(),
+                    'last_page' => $salesPaginator->lastPage(),
+                    'has_more' => $salesPaginator->hasMorePages(),
+                    'next_page' => $salesPaginator->hasMorePages()
+                        ? $salesPaginator->currentPage() + 1
+                        : null,
+                ],
                 'payments' => $payments,
                 'ledger_transactions' => $ledgerTransactions,
                 'summary' => [
-                    'total_invoices' => $ledger->count(),
+                    'total_invoices' => $salesPaginator->total(),
                     'total_amount' => $totalInvoicesAmount - $totalReturned,
                     'total_received' => $totalReceived - $totalReturned,
                     'total_due' => $totalInvoicesAmount - $totalReceived,
