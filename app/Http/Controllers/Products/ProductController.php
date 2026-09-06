@@ -907,25 +907,6 @@ class ProductController extends Controller
                         'stockLots',
                     ]);
             },
-            // 🔹 Legacy batches (unchanged)
-            'batches' => function ($q) {
-                $q->select(
-                    'id',
-                    'product_id',
-                    'batch_number',
-                    'has_variation',
-                    'warehouse_location',
-                    'rack_number',
-                    'lot_number',
-                    'manufacture_date',
-                    'created_at',
-                    'quantity',
-                    'base_price',
-                    'purchase_price'
-                )->with([
-                            'batchVariants:id,product_batch_id,variant_id,quantity,base_price',
-                        ]);
-            },
         ])
             ->select([
                 'id',
@@ -988,6 +969,74 @@ class ProductController extends Controller
             'discount_rate' => optional($price->customerType)->discount_rate,
             'price' => $price->price,
         ]);
+
+        // =====================================================
+        // Purchase history
+        // =====================================================
+        $variantIds = $product->variants->pluck('id');
+        $catalogueLotIds = $product->articles->flatMap(fn($article) => $article->lots)->pluck('id');
+
+        $purchaseItems = PurchaseItem::query()
+            ->with([
+                'purchase.supplier:id,name',
+                'purchase.products:id,purchase_id,quantity',
+                'receivings:id,purchase_item_id,received_quantity,purchase_price',
+            ])
+            ->where(function ($query) use ($product, $variantIds, $catalogueLotIds) {
+                $query->where(function ($productQuery) use ($product) {
+                    $productQuery->where('itemable_type', Product::class)
+                        ->where('itemable_id', $product->id);
+                });
+
+                if ($variantIds->isNotEmpty()) {
+                    $query->orWhere(function ($variantQuery) use ($variantIds) {
+                        $variantQuery->where('itemable_type', ProductVariant::class)
+                            ->whereIn('itemable_id', $variantIds);
+                    });
+                }
+
+                if ($catalogueLotIds->isNotEmpty()) {
+                    $query->orWhere(function ($lotQuery) use ($catalogueLotIds) {
+                        $lotQuery->where('itemable_type', CatalogProductArticleLot::class)
+                            ->whereIn('itemable_id', $catalogueLotIds);
+                    });
+                }
+            })
+            ->whereHas('purchase')
+            ->get()
+            ->sortByDesc(fn($item) => $item->purchase?->invoice_date ?? $item->created_at)
+            ->values();
+
+        $data['purchase_history'] = $purchaseItems->map(function (PurchaseItem $item) {
+            $receivedQuantity = $item->receivings->sum('received_quantity');
+            $receivedValue = $item->receivings->sum(
+                fn($receiving) => (float) $receiving->purchase_price * (int) $receiving->received_quantity
+            );
+
+            $price = $receivedQuantity > 0
+                ? $receivedValue / $receivedQuantity
+                : null;
+
+            // Auto-created initial-stock purchases predate receiving records, but all
+            // of their lines use the same unit price.
+            if ($price === null && $item->purchase?->notes === 'Auto-created on product addition') {
+                $purchaseQuantity = $item->purchase->products->sum('quantity');
+                $price = $purchaseQuantity > 0
+                    ? (float) $item->purchase->total_amount / $purchaseQuantity
+                    : null;
+            }
+
+            return [
+                'purchase_id' => $item->purchase_id,
+                'purchase_date' => $item->purchase?->invoice_date?->format('Y-m-d'),
+                'supplier' => [
+                    'id' => $item->purchase?->supplier?->id,
+                    'name' => $item->purchase?->supplier?->name,
+                ],
+                'quantity' => $item->quantity,
+                'price' => $price !== null ? round($price, 2) : null,
+            ];
+        });
         // =====================================================
         // 🔹 Images (FIXED & TYPE-AWARE)
         // =====================================================
