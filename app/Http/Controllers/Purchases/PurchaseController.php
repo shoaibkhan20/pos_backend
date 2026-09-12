@@ -6,26 +6,30 @@ use App\Http\Controllers\Controller;
 use App\Http\Services\SupplierLedgerService;
 use App\Http\Services\SupplierPaymentAllocationService;
 use App\Models\CatalogProductArticleLot;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\ProductBatch;
+use App\Models\ProductPrice;
 use App\Models\ProductVariant;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\PurchaseItemReceiving;
+use App\Models\StockLot;
 use App\Models\StockMovement;
 use App\Models\SupplierAccount;
+use App\Models\SupplierAccountTransaction;
 use App\Models\SupplierPayment;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use App\Models\SupplierAccountTransaction;
-use Carbon\Carbon;
 
 class PurchaseController extends Controller
 {
     protected SupplierLedgerService $ledgerService;
+
     protected SupplierPaymentAllocationService $paymentAllocationService;
+
     public function __construct(SupplierLedgerService $ledgerService, SupplierPaymentAllocationService $paymentAllocationService)
     {
         $this->ledgerService = $ledgerService;
@@ -80,6 +84,7 @@ class PurchaseController extends Controller
         });
 
         $purchases->setCollection($data);
+
         return response()->json([
             'success' => true,
             'data' => $purchases->items(),
@@ -161,7 +166,7 @@ class PurchaseController extends Controller
                  * CATALOGUE PRODUCT → ARTICLE LOT
                  * =========================================
                  */
-                if (!empty($item['article_id'])) {
+                if (! empty($item['article_id'])) {
                     $lot = CatalogProductArticleLot::where('article_id', $item['article_id'])
                         ->where('lot_number', $item['lot_number'])
                         ->lockForUpdate()
@@ -183,9 +188,9 @@ class PurchaseController extends Controller
                     }
 
                     // Upsert multiple warehouse locations if provided
-                    if (!empty($item['locations'])) {
+                    if (! empty($item['locations'])) {
                         foreach ($item['locations'] as $locData) {
-                            $wh   = $locData['warehouse_location'] ?? null;
+                            $wh = $locData['warehouse_location'] ?? null;
                             $rack = $locData['rack_number'] ?? null;
                             $locQty = $locData['quantity'] ?? 0;
 
@@ -206,9 +211,9 @@ class PurchaseController extends Controller
                                 }
                             }
                         }
-                    } elseif (!empty($item['warehouse_location']) || !empty($item['rack_number'])) {
+                    } elseif (! empty($item['warehouse_location']) || ! empty($item['rack_number'])) {
                         // Fallback to flat single location if provided
-                        $wh   = $item['warehouse_location'] ?? null;
+                        $wh = $item['warehouse_location'] ?? null;
                         $rack = $item['rack_number'] ?? null;
 
                         $existingLoc = $lot->warehouseLocations()
@@ -236,14 +241,15 @@ class PurchaseController extends Controller
                         'status' => $item['status'] ?? $purchase->status,
                     ]);
                     $totalAmount += ($qty * $unitPrice);
+
                     continue;
                 }
                 $product = Product::findOrFail($item['product_id']);
                 // Always resolve a variant if not provided
-                if (!$variantId) {
+                if (! $variantId) {
                     $variant = $product->defaultVariant()->first()
                         ?? $product->variants()->first();
-                    if (!$variant) {
+                    if (! $variant) {
                         throw new \Exception("No variant found for product ID {$product->id}");
                     }
                     $variantId = $variant->id;
@@ -273,10 +279,10 @@ class PurchaseController extends Controller
             // 5) PROCESS PAYMENTS
             // -----------------------------------
             $totalPayments = 0;
-            if (!empty($validated['payment'])) {
+            if (! empty($validated['payment'])) {
                 $paymentData = $validated['payment']; // single object
                 $receiptPath = null;
-                if (!empty($paymentData['receipt_image'])) {
+                if (! empty($paymentData['receipt_image'])) {
                     $receiptPath = $paymentData['receipt_image']->store('supplier_payments', 'public');
                 }
                 // Create SupplierPayment
@@ -311,6 +317,7 @@ class PurchaseController extends Controller
             ], 201);
         } catch (\Throwable $e) {
             DB::rollBack();
+
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create purchase.',
@@ -325,8 +332,62 @@ class PurchaseController extends Controller
         $purchase = Purchase::with([
             'supplier:id,name,phone,email',
             'products.batch', // batch relationship
+            'products.itemable',
             'payments.payment:id,amount,payment_method,payment_date,notes,receipt_image',
         ])->findOrFail($id);
+
+        $customerTypes = CustomerType::query()
+            ->select('id', 'name')
+            ->orderBy('id')
+            ->get();
+
+        $itemableIdsByType = $purchase->products
+            ->groupBy('itemable_type')
+            ->map(fn ($items) => $items->pluck('itemable_id')->unique()->values());
+
+        $catalogueArticleIds = $purchase->products
+            ->filter(fn ($item) => $item->isCatalogueLot())
+            ->map(fn ($item) => $item->catalogueLot?->article_id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($catalogueArticleIds->isNotEmpty()) {
+            $itemableIdsByType[CatalogProductArticleLot::class] = CatalogProductArticleLot::query()
+                ->whereIn('article_id', $catalogueArticleIds)
+                ->pluck('id');
+        }
+
+        $previousReceivings = PurchaseItemReceiving::query()
+            ->with(['purchaseItem.itemable', 'purchaseItem.purchase:id,invoice_no,invoice_date'])
+            ->whereHas('purchaseItem', function ($query) use ($purchase, $itemableIdsByType) {
+                $query->where('purchase_id', '!=', $purchase->id)
+                    ->where(function ($itemQuery) use ($itemableIdsByType) {
+                        foreach ($itemableIdsByType as $type => $ids) {
+                            $itemQuery->orWhere(function ($typeQuery) use ($type, $ids) {
+                                $typeQuery->where('itemable_type', $type)->whereIn('itemable_id', $ids);
+                            });
+                        }
+                    });
+            })
+            ->whereHas('purchaseItem.purchase', function ($query) use ($purchase) {
+                $query->where('invoice_date', '<', $purchase->invoice_date)
+                    ->orWhere(function ($sameDateQuery) use ($purchase) {
+                        $sameDateQuery->whereDate('invoice_date', $purchase->invoice_date)
+                            ->where('id', '<', $purchase->id);
+                    });
+            })
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy(function ($receiving) {
+                $item = $receiving->purchaseItem;
+
+                return $item->isCatalogueLot()
+                    ? CatalogProductArticleLot::class.':article:'.$item->catalogueLot?->article_id
+                    : $item->itemable_type.':'.$item->itemable_id;
+            })
+            ->map->first();
         // Payment summaries
         $totalPaid = $purchase->payments
             ->where('type', 'debit')
@@ -335,7 +396,7 @@ class PurchaseController extends Controller
             ->where('type', 'credit')
             ->sum('amount');
         // Map items using PurchaseItem accessors
-        $items = $purchase->products->map(function ($p) {
+        $items = $purchase->products->map(function ($p) use ($customerTypes, $previousReceivings) {
             $name = match (true) {
                 $p->isProduct() => $p->product?->name ?? 'Unknown',
                 $p->isVariant() => $p->productVariation?->product->name ?? 'Unknown',
@@ -354,6 +415,21 @@ class PurchaseController extends Controller
                 $p->isCatalogueLot() => $p->itemable->article->product_id ?? null,
                 default => null,
             };
+            $historyKey = $p->isCatalogueLot()
+                ? CatalogProductArticleLot::class.':article:'.$p->catalogueLot?->article_id
+                : $p->itemable_type.':'.$p->itemable_id;
+            $previousReceiving = $previousReceivings->get($historyKey);
+            $salePriceSnapshot = collect($previousReceiving?->sale_prices ?? [])->keyBy('customer_type_id');
+            $previousSalePrices = $customerTypes->map(function ($customerType) use ($salePriceSnapshot) {
+                $salePrice = $salePriceSnapshot->get($customerType->id);
+
+                return [
+                    'customer_type_id' => $customerType->id,
+                    'customer_type' => $customerType->name,
+                    'price' => isset($salePrice['price']) ? (float) $salePrice['price'] : null,
+                ];
+            });
+
             return [
                 'purchase_item_id' => $p->id,
                 'type' => class_basename($p->itemable_type),
@@ -365,6 +441,16 @@ class PurchaseController extends Controller
                 'returns_quantity' => $p->totalReturnsQuantity(),
                 'tax_percent' => $p->tax_percent,
                 'status' => $p->status,
+                'previous_purchase_price' => $previousReceiving?->purchase_price !== null
+                    ? (float) $previousReceiving->purchase_price
+                    : null,
+                'previous_sale_prices' => $previousSalePrices,
+                'previous_purchase' => $previousReceiving ? [
+                    'id' => $previousReceiving->purchaseItem->purchase?->id,
+                    'invoice_number' => $previousReceiving->purchaseItem->purchase?->invoice_no,
+                    'purchase_date' => $previousReceiving->purchaseItem->purchase?->invoice_date,
+                    'received_at' => $previousReceiving->received_at?->toDateTimeString(),
+                ] : null,
                 'batch' => $p->batch ? [
                     'id' => $p->batch->id,
                     'batch_number' => $p->batch->batch_number,
@@ -397,7 +483,7 @@ class PurchaseController extends Controller
                 'items' => $items,
                 'payments' => $purchase->payments
                     ->where('type', 'credit')
-                    ->map(fn($p) => [
+                    ->map(fn ($p) => [
                         'amount' => $p->payment?->amount,
                         'payment_method' => $p->payment?->payment_method,
                         'payment_date' => $p->payment?->payment_date,
@@ -461,8 +547,8 @@ class PurchaseController extends Controller
                 'remarks' => $validated['remarks'] ?? null,
             ]);
             // Create independent StockLot for calculating profit/FIFO
-            if (!empty($validated['purchase_price'])) {
-                \App\Models\StockLot::create([
+            if (! empty($validated['purchase_price'])) {
+                StockLot::create([
                     'itemable_type' => $purchaseItem->itemable_type,
                     'itemable_id' => $purchaseItem->itemable_id,
                     'quantity' => $stockQty,
@@ -474,7 +560,7 @@ class PurchaseController extends Controller
                 ]);
             }
             // Auto-update Product Sale Prices based on receiving input
-            if (!empty($validated['sale_prices'])) {
+            if (! empty($validated['sale_prices'])) {
                 $productId = null;
                 if ($purchaseItem->isVariant()) {
                     $productId = $purchaseItem->itemable->product_id;
@@ -485,7 +571,7 @@ class PurchaseController extends Controller
                 }
                 if ($productId) {
                     foreach ($validated['sale_prices'] as $sp) {
-                        \App\Models\ProductPrice::updateOrCreate(
+                        ProductPrice::updateOrCreate(
                             ['product_id' => $productId, 'customer_type_id' => $sp['customer_type_id']],
                             ['price' => $sp['price']]
                         );
@@ -501,7 +587,7 @@ class PurchaseController extends Controller
                     'reference_id' => $receiving->id,
                     'reference_type' => PurchaseItemReceiving::class,
                 ]);
-            } else if ($purchaseItem->isProduct()) {
+            } elseif ($purchaseItem->isProduct()) {
                 $productId = $purchaseItem->itemable_id;
                 $variantId = $purchaseItem->itemable->defaultVariant->id;
                 StockMovement::create([
@@ -600,9 +686,10 @@ class PurchaseController extends Controller
                 'payment_status' => $paymentStatus,
             ]);
         });
+
         return response()->json([
             'message' => 'Purchase item receiving recorded successfully',
-            'data' => $purchase->load('products')
+            'data' => $purchase->load('products'),
         ], 201);
     }
 
