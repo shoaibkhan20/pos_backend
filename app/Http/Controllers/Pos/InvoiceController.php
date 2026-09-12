@@ -28,7 +28,8 @@ class InvoiceController extends Controller
                 'sale:id,customer_id,total_amount,grand_total,sale_date', // Added sale_date
                 'sale.customer:id,name,customer_type_id',
                 'sale.customer.type:id,name',
-                'sale.items'
+                'sale.items',
+                'sale.returns.refund',
             ])
             ->orderByDesc('invoices.id')
             ->get();
@@ -36,8 +37,11 @@ class InvoiceController extends Controller
         // Transform payload into a DTO
         $data = $invoices->map(function ($inv) {
             $sale = $inv->sale;
-            $grand = $sale->grand_total ?? 0;
-            $paid = $inv->total_paid ?? 0;
+            $returned = (float) $sale->returns->sum('total_amount');
+            $refunded = (float) $sale->returns->sum(fn ($return) => $return->refund?->amount ?? 0);
+            $grand = max((float) ($sale->grand_total ?? 0) - $returned, 0);
+            $paid = max((float) ($inv->total_paid ?? 0) - $refunded, 0);
+
             return [
                 'invoice_number' => $inv->invoice_number,
                 'sale_date' => $sale->sale_date ?? null, // Include sale date
@@ -46,6 +50,8 @@ class InvoiceController extends Controller
                 'total_amount' => $grand,
                 'total_paid' => $paid,
                 'balance' => max($grand - $paid, 0),
+                'total_returned' => $returned,
+                'total_refunded' => $refunded,
                 'products' => $sale->items->map(function ($item) {
                     return $item->displayName();
                 }),
@@ -81,11 +87,13 @@ class InvoiceController extends Controller
                 'sale.customer.type:id,name',
                 'sale.payments:id,sale_id,amount,payment_method,payment_date',
                 'sale.items',
+                'sale.items.returns.posReturn.refund',
+                'sale.returns.refund',
             ])
             ->where('invoice_number', $invoiceNumber)
             ->first();
 
-        if (!$invoice) {
+        if (! $invoice) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invoice not found',
@@ -95,8 +103,11 @@ class InvoiceController extends Controller
 
         $sale = $invoice->sale;
 
-        $totalPaid = $sale->payments->sum('amount');
-        $grandTotal = $sale->grand_total ?? 0;
+        $grossTotalPaid = (float) $sale->payments->sum('amount');
+        $totalReturned = (float) $sale->returns->sum('total_amount');
+        $totalRefunded = (float) $sale->returns->sum(fn ($return) => $return->refund?->amount ?? 0);
+        $totalPaid = max($grossTotalPaid - $totalRefunded, 0);
+        $grandTotal = max((float) ($sale->grand_total ?? 0) - $totalReturned, 0);
 
         $customerName = $sale->customer?->name ?? 'Walk-in';
         $customerType = $sale->customer?->type?->name ?? 'walk-in';
@@ -114,6 +125,8 @@ class InvoiceController extends Controller
                 ],
 
                 'items' => $sale->items->map(function ($item) {
+                    $returnedQuantity = (int) $item->returns->sum('quantity');
+
                     return [
                         'name' => $item->displayName(),
                         'quantity' => $item->quantity,
@@ -121,21 +134,58 @@ class InvoiceController extends Controller
                         'tax_rate' => $item->tax_rate,
                         'tax_amount' => $item->tax_amount,
                         'total_price' => $item->total_price,
+                        'is_return' => false,
+                        'returned_quantity' => $returnedQuantity,
+                        'net_quantity' => max((int) $item->quantity - $returnedQuantity, 0),
                     ];
-                }),
+                })->concat(
+                    $sale->items->flatMap(function ($item) {
+                        return $item->returns->map(function ($returnItem) use ($item) {
+                            $quantity = (int) $returnItem->quantity;
+                            $taxPerUnit = (float) $item->tax_amount / max((int) $item->quantity, 1);
+
+                            return [
+                                'name' => $item->displayName(),
+                                'quantity' => -$quantity,
+                                'unit_price' => -(float) $item->unit_price,
+                                'tax_rate' => (float) $item->tax_rate,
+                                'tax_amount' => -round($taxPerUnit * $quantity, 2),
+                                'total_price' => -(float) $returnItem->subtotal,
+                                'is_return' => true,
+                                'returned_quantity' => $quantity,
+                                'net_quantity' => -$quantity,
+                                'return_id' => $returnItem->return_id,
+                                'returned_at' => $returnItem->created_at,
+                                'reason' => $returnItem->posReturn?->reason,
+                            ];
+                        });
+                    })
+                )->values(),
 
                 'summary' => [
-                    'total_amount' => $sale->total_amount,
+                    'total_amount' => max((float) $sale->total_amount - $totalReturned, 0),
                     'grand_total' => $grandTotal,
                     'total_paid' => $totalPaid,
                     'balance' => $grandTotal - $totalPaid,
+                    'original_total_amount' => (float) $sale->total_amount,
+                    'original_grand_total' => (float) $sale->grand_total,
+                    'gross_paid' => $grossTotalPaid,
+                    'total_returned' => $totalReturned,
+                    'total_refunded' => $totalRefunded,
                 ],
 
-                'payments' => $sale->payments->map(fn($p) => [
+                'payments' => $sale->payments->map(fn ($p) => [
                     'amount' => $p->amount,
                     'method' => $p->payment_method,
                     'paid_at' => $p->payment_date,
-                ]),
+                    'is_refund' => false,
+                ])->concat($sale->returns->filter(fn ($return) => $return->refund)->map(fn ($return) => [
+                    'amount' => -(float) $return->refund->amount,
+                    'method' => $return->refund->method,
+                    'paid_at' => $return->refund->processed_at,
+                    'is_refund' => true,
+                    'return_id' => $return->id,
+                ]))->values(),
             ],
         ]);
     }
@@ -156,9 +206,5 @@ class InvoiceController extends Controller
         //
     }
 
-
-    public function returnInvoice()
-    {
-
-    }
+    public function returnInvoice() {}
 }
