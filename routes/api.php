@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Customers\CustomerPaymentsConroller;
 use App\Http\Controllers\Customers\CustomerTypeController;
@@ -84,6 +85,7 @@ Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
 Route::post('/forgot-password/verify-otp', [AuthController::class, 'verifyForgotPasswordOtp']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('/activity-logs', [ActivityLogController::class, 'index']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);
