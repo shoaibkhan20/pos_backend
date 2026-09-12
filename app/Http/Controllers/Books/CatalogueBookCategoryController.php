@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Books;
 use App\Http\Controllers\Controller;
 use App\Models\CatalogueBookCategory;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CatalogueBookCategoryController extends Controller
 {
@@ -27,8 +28,12 @@ class CatalogueBookCategoryController extends Controller
 
     public function store(Request $request)
     {
+        if ($request->has('name')) {
+            $request->merge(['name' => trim($request->input('name'))]);
+        }
+
         $data = $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => ['required', 'string', 'max:255', 'unique:catalogue_book_categories,name'],
             'parent_id' => 'nullable|exists:catalogue_book_categories,id'
         ]);
 
@@ -63,8 +68,18 @@ class CatalogueBookCategoryController extends Controller
             return response()->json(['success' => false, 'message' => 'Category not found'], 404);
         }
 
+        if ($request->has('name')) {
+            $request->merge(['name' => trim($request->input('name'))]);
+        }
+
         $data = $request->validate([
-            'name' => 'sometimes|required|string|max:255',
+            'name' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('catalogue_book_categories', 'name')->ignore($category->id),
+            ],
             'parent_id' => 'nullable|exists:catalogue_book_categories,id'
         ]);
 

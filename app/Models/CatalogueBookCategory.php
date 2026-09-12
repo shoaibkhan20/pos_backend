@@ -8,6 +8,13 @@ class CatalogueBookCategory extends Model
 {
     protected $fillable = ['name', 'parent_id'];
 
+    protected static function booted(): void
+    {
+        static::saving(function (CatalogueBookCategory $category): void {
+            $category->name = trim($category->name);
+        });
+    }
+
     public function parent()
     {
         return $this->belongsTo(CatalogueBookCategory::class, 'parent_id');
