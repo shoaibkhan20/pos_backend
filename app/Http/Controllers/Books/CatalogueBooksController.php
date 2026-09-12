@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CatalogueBook;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class CatalogueBooksController extends Controller
 {
@@ -23,10 +24,10 @@ class CatalogueBooksController extends Controller
         // Get filter parameters
         $searchQuery = $request->query('search');
 
-        $query = CatalogueBook::with(['category', 'subCategory'])->withCount([
+        $query = CatalogueBook::with(['category', 'subCategory', 'colors:id,name', 'shapes:id,name'])->withCount([
             'issues as total_issues_count',
             'activeIssues as active_issues_count',
-        ]);
+        ])->withSum('activeIssues as active_issued_quantity', 'quantity');
 
         // =============================
         // Apply General Search Filter
@@ -91,6 +92,7 @@ class CatalogueBooksController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'image' => 'nullable|image|max:2048',
+            'picture' => 'nullable|image|max:2048',
             'date' => 'required|date',
             'quantity' => 'required|integer|min:1',
             'purchase_price' => 'nullable|numeric|min:0',
@@ -101,24 +103,35 @@ class CatalogueBooksController extends Controller
             'catalogue_book_sub_category_id' => 'nullable|exists:catalogue_book_categories,id',
             'location' => 'nullable|string|max:255',
             'last_modified_date' => 'nullable|date',
+            'color_ids' => 'nullable|array',
+            'color_ids.*' => [Rule::exists('tags', 'id')->where('type', 'color')],
+            'shape_ids' => 'nullable|array',
+            'shape_ids.*' => [Rule::exists('tags', 'id')->where('type', 'shape')],
         ]);
 
+        $colorIds = $data['color_ids'] ?? [];
+        $shapeIds = $data['shape_ids'] ?? [];
+        unset($data['color_ids'], $data['shape_ids']);
+
         // Handle optional picture upload
-        if ($request->hasFile('image')) {
-            $data['picture'] = $request->file('image')
-                ->store('catalogue-books', 'public');
+        $uploadedImage = $request->file('image') ?? $request->file('picture');
+        if ($uploadedImage) {
+            $data['picture'] = $uploadedImage->store('catalogue-books', 'public');
         }
+
+        unset($data['image']);
 
         // Start with all copies available
         $data['available_quantity'] = $data['quantity'];
         $data['status'] = 'available';
 
         $book = CatalogueBook::create($data);
+        $book->tags()->sync(array_values(array_unique([...$colorIds, ...$shapeIds])));
         $book->syncStatus();
         return response()->json([
             'success' => true,
             'message' => 'Book added to catalogue successfully',
-            'data' => $this->format($book->load(['category', 'subCategory'])),
+            'data' => $this->format($book->load(['category', 'subCategory', 'colors:id,name', 'shapes:id,name'])),
             'error' => null,
         ], 201);
     }
@@ -132,7 +145,9 @@ class CatalogueBooksController extends Controller
         $book = CatalogueBook::with([
             'category',
             'subCategory',
-            'activeIssues' => fn($q) => $q->orderByDesc('issue_date'),
+            'colors:id,name',
+            'shapes:id,name',
+            'activeIssues' => fn($q) => $q->with('bookIssue')->orderByDesc('created_at'),
         ])->find($id);
 
         if (!$book) {
@@ -144,7 +159,9 @@ class CatalogueBooksController extends Controller
             'message' => 'Book fetched successfully',
             'data' => [
                 ...$this->format($book),
-                'issues' => $book->activeIssues->map(fn($issue) => $this->formatIssue($issue)),
+                'active_issues' => $book->activeIssues->map(fn($item) => $this->formatIssue($item))->values(),
+                // Kept for existing frontend clients.
+                'issues' => $book->activeIssues->map(fn($item) => $this->formatIssue($item))->values(),
             ],
             'error' => null,
         ]);
@@ -163,6 +180,7 @@ class CatalogueBooksController extends Controller
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'description' => 'nullable|string',
+            'image' => 'nullable|image|max:2048',
             'picture' => 'nullable|image|max:2048',
             'date' => 'sometimes|required|date',
             'quantity' => 'sometimes|required|integer|min:1',
@@ -174,17 +192,46 @@ class CatalogueBooksController extends Controller
             'catalogue_book_sub_category_id' => 'nullable|exists:catalogue_book_categories,id',
             'location' => 'nullable|string|max:255',
             'last_modified_date' => 'nullable|date',
+            'color_ids' => 'sometimes|nullable|array',
+            'color_ids.*' => [Rule::exists('tags', 'id')->where('type', 'color')],
+            'shape_ids' => 'sometimes|nullable|array',
+            'shape_ids.*' => [Rule::exists('tags', 'id')->where('type', 'shape')],
         ]);
+        $updateColors = array_key_exists('color_ids', $data);
+        $updateShapes = array_key_exists('shape_ids', $data);
+        $colorIds = $data['color_ids'] ?? [];
+        $shapeIds = $data['shape_ids'] ?? [];
+        unset($data['color_ids'], $data['shape_ids']);
+
+        if (isset($data['quantity']) && $data['quantity'] < $book->issuedQuantity()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Quantity cannot be lower than the number of copies currently issued.',
+                'data' => null,
+                'error' => ['quantity' => ['Return or close active issues before reducing the quantity.']],
+            ], 422);
+        }
+
         // Replace old picture if a new one is uploaded
-        if ($request->hasFile('picture')) {
+        $uploadedImage = $request->file('image') ?? $request->file('picture');
+        if ($uploadedImage) {
             if ($book->picture) {
                 Storage::disk('public')->delete($book->picture);
             }
-            $data['picture'] = $request->file('picture')
-                ->store('catalogue-books', 'public');
+            $data['picture'] = $uploadedImage->store('catalogue-books', 'public');
         }
 
+        unset($data['image']);
+
         $book->update($data);
+
+        if ($updateColors || $updateShapes) {
+            $tagIds = [
+                ...($updateColors ? $colorIds : $book->colors()->pluck('tags.id')->all()),
+                ...($updateShapes ? $shapeIds : $book->shapes()->pluck('tags.id')->all()),
+            ];
+            $book->tags()->sync(array_values(array_unique($tagIds)));
+        }
 
         // If total quantity changed, recalculate available_quantity and status
         if (isset($data['quantity'])) {
@@ -194,7 +241,7 @@ class CatalogueBooksController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Book updated successfully',
-            'data' => $this->format($book->fresh(['category', 'subCategory'])),
+            'data' => $this->format($book->fresh(['category', 'subCategory', 'colors:id,name', 'shapes:id,name'])),
             'error' => null,
         ]);
     }
@@ -243,18 +290,33 @@ class CatalogueBooksController extends Controller
 
     private function format(CatalogueBook $book): array
     {
+        $issuedQuantity = (int) ($book->active_issued_quantity ?? $book->issuedQuantity());
+        $availableQuantity = max(0, $book->quantity - $issuedQuantity);
+        $status = match (true) {
+            $availableQuantity <= 0 => 'unavailable',
+            $availableQuantity < $book->quantity => 'partially_issued',
+            default => 'available',
+        };
+        $imageUrl = $book->picture
+            ? request()->getSchemeAndHttpHost() . '/storage/' . ltrim($book->picture, '/')
+            : null;
+        $activeIssuesCount = $book->active_issues_count
+            ?? ($book->relationLoaded('activeIssues') ? $book->activeIssues->count() : null);
+
         return [
             'id' => $book->id,
             'name' => $book->name,
             'description' => $book->description,
-            'picture' => $book->picture
-                ? asset('storage/' . $book->picture)
-                : null,
+            'picture' => $imageUrl,
+            'image' => $imageUrl,
+            'image_url' => $imageUrl,
             'date' => $book->date?->toDateString(),
             'quantity' => $book->quantity,
-            'available_quantity' => $book->available_quantity,
-            'status' => $book->status,
-            'active_issues_count' => $book->active_issues_count ?? null,
+            'available_quantity' => $availableQuantity,
+            'issued_quantity' => $issuedQuantity,
+            'status' => $status,
+            'can_be_issued' => $availableQuantity > 0,
+            'active_issues_count' => $activeIssuesCount,
             'created_at' => $book->created_at,
             'purchase_price' => $book->purchase_price ? (float) $book->purchase_price : null,
             'sale_price' => $book->sale_price ? (float) $book->sale_price : null,
@@ -266,24 +328,32 @@ class CatalogueBooksController extends Controller
             'catalogue_book_sub_category_id' => $book->catalogue_book_sub_category_id,
             'category' => $book->category ? ['id' => $book->category->id, 'name' => $book->category->name] : null,
             'sub_category' => $book->subCategory ? ['id' => $book->subCategory->id, 'name' => $book->subCategory->name] : null,
+            'colors' => $book->relationLoaded('colors')
+                ? $book->colors->map(fn($tag) => ['id' => $tag->id, 'name' => $tag->name])->values()
+                : [],
+            'shapes' => $book->relationLoaded('shapes')
+                ? $book->shapes->map(fn($tag) => ['id' => $tag->id, 'name' => $tag->name])->values()
+                : [],
         ];
     }
 
-    private function formatIssue($issue): array
+    private function formatIssue($item): array
     {
+        $issue = $item->bookIssue;
+
         return [
-            'id' => $issue->id,
-            'tracking_number' => $issue->tracking_number,
-            'customer_name' => $issue->customer_name,
-            'customer_phone' => $issue->customer_phone,
-            'issue_date' => $issue->issue_date?->toDateString(),
-            'expected_return_date' => $issue->expected_return_date?->toDateString(),
-            'actual_return_date' => $issue->actual_return_date?->toDateString(),
-            'security_amount' => $issue->security_amount,
-            'quantity' => $issue->quantity,
-            'status' => $issue->status,
-            'is_overdue' => $issue->isOverdue(),
-            'notes' => $issue->notes,
+            'id' => $issue?->id,
+            'issue_item_id' => $item->id,
+            'tracking_number' => $issue?->tracking_number,
+            'customer' => [
+                'name' => $issue?->customer_name,
+                'phone' => $issue?->customer_phone,
+            ],
+            'issue_date' => $issue?->issue_date?->toDateString(),
+            'expected_return_date' => $issue?->expected_return_date?->toDateString(),
+            'quantity' => $item->quantity,
+            'status' => $item->status,
+            'is_overdue' => $item->isOverdue(),
         ];
     }
 

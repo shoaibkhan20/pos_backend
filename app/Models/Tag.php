@@ -30,4 +30,9 @@ class Tag extends Model
     {
         return $this->morphedByMany(Product::class, 'taggable');
     }
+
+    public function catalogueBooks()
+    {
+        return $this->morphedByMany(CatalogueBook::class, 'taggable');
+    }
 }

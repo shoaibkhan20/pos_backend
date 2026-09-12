@@ -65,13 +65,20 @@ class BookIssuesController extends Controller
             'books.*.quantity' => 'required|integer|min:1',
         ]);
 
-        // Validate stock for all books BEFORE creating anything
-        foreach ($data['books'] as $bookEntry) {
-            $book = CatalogueBook::find($bookEntry['catalogue_book_id']);
-            if ($bookEntry['quantity'] > $book->available_quantity) {
+        // Combine repeated book rows and validate against live active issues,
+        // rather than relying on a potentially stale stored stock value.
+        $requestedQuantities = collect($data['books'])
+            ->groupBy('catalogue_book_id')
+            ->map(fn($entries) => $entries->sum('quantity'));
+
+        foreach ($requestedQuantities as $bookId => $requestedQuantity) {
+            $book = CatalogueBook::findOrFail($bookId);
+            $availableQuantity = $book->computedAvailableQuantity();
+
+            if ($requestedQuantity > $availableQuantity) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Not enough copies available for \"{$book->name}\". Only {$book->available_quantity} copy/copies in stock.",
+                    'message' => "Not enough copies available for \"{$book->name}\". Only {$availableQuantity} copy/copies in stock.",
                     'data' => null,
                     'error' => ['quantity' => ["Requested quantity exceeds available stock for book: {$book->name}."]],
                 ], 422);

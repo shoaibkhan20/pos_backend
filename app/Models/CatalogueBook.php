@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class CatalogueBook extends Model
 {
@@ -50,6 +51,21 @@ class CatalogueBook extends Model
     public function subCategory()
     {
         return $this->belongsTo(CatalogueBookCategory::class, 'catalogue_book_sub_category_id');
+    }
+
+    public function tags(): MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable');
+    }
+
+    public function colors(): MorphToMany
+    {
+        return $this->tags()->where('type', 'color');
+    }
+
+    public function shapes(): MorphToMany
+    {
+        return $this->tags()->where('type', 'shape');
     }
 
     /** All issue items (active + closed) for this book. */
