@@ -86,6 +86,7 @@ Route::post('/forgot-password/verify-otp', [AuthController::class, 'verifyForgot
 
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+    Route::get('/activity-logs/{activityLog}', [ActivityLogController::class, 'show']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/auth/validate', function () {
         return response()->json(['success' => true]);

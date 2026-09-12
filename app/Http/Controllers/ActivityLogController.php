@@ -54,7 +54,7 @@ class ActivityLogController extends Controller
             ->latest('id');
 
         $logs = $query->paginate($filters['per_page'] ?? 20)->withQueryString();
-        $logs->through(fn (ActivityLog $log) => $this->formatLog($log));
+        $logs->through(fn (ActivityLog $log) => $this->formatListItem($log));
 
         return response()->json([
             'success' => true,
@@ -75,22 +75,55 @@ class ActivityLogController extends Controller
         ]);
     }
 
-    private function formatLog(ActivityLog $log): array
+    /**
+     * Return every available detail for one activity log.
+     */
+    public function show(ActivityLog $activityLog): JsonResponse
     {
-        $meta = $this->removeSensitiveValues($log->meta ?? []);
+        $activityLog->load('user:id,name,email');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Activity log details retrieved successfully.',
+            'data' => $this->formatDetails($activityLog),
+            'errors' => null,
+        ]);
+    }
+
+    private function formatListItem(ActivityLog $log): array
+    {
+        $attributes = $this->cleanMeta($log)['attributes'] ?? [];
+        $modelName = $this->modelName($log);
+
+        return [
+            'id' => $log->id,
+            'title' => $log->title,
+            'action' => $this->formatAction($log->action_type),
+            'actor' => [
+                'id' => $log->user?->id,
+                'name' => $log->user?->name ?? 'System',
+            ],
+            'subject' => [
+                'type' => $modelName,
+                'id' => $log->model_id,
+                'label' => $this->subjectLabel($attributes, $modelName, $log->model_id),
+            ],
+            'occurred_at' => $this->formatTimestamp($log->created_at),
+        ];
+    }
+
+    private function formatDetails(ActivityLog $log): array
+    {
+        $meta = $this->cleanMeta($log);
         $attributes = $meta['attributes'] ?? [];
         $changed = Arr::except($meta['changed'] ?? [], ['updated_at']);
-        $modelName = $log->model_type ? Str::headline(class_basename($log->model_type)) : null;
+        $modelName = $this->modelName($log);
 
         return [
             'id' => $log->id,
             'title' => $log->title,
             'description' => $log->description,
-            'action' => [
-                'key' => $log->action_type,
-                'label' => Str::headline($log->action_type),
-                'color' => $this->actionColor($log->action_type),
-            ],
+            'action' => $this->formatAction($log->action_type),
             'actor' => [
                 'id' => $log->user?->id,
                 'name' => $log->user?->name ?? 'System',
@@ -100,6 +133,7 @@ class ActivityLogController extends Controller
                 'type' => $modelName,
                 'id' => $log->model_id,
                 'label' => $this->subjectLabel($attributes, $modelName, $log->model_id),
+                'model_class' => $log->model_type,
             ],
             'changes' => collect($changed)->map(fn ($value, string $field) => [
                 'field' => $field,
@@ -111,11 +145,38 @@ class ActivityLogController extends Controller
                 'ip_address' => $log->ip_address,
                 'user_agent' => $log->user_agent,
             ],
-            'occurred_at' => [
-                'iso' => $log->created_at?->toIso8601String(),
-                'display' => $log->created_at?->format('M j, Y g:i A'),
-                'relative' => $log->created_at?->diffForHumans(),
+            'timestamps' => [
+                'created_at' => $this->formatTimestamp($log->created_at),
+                'updated_at' => $log->updated_at?->toIso8601String(),
             ],
+        ];
+    }
+
+    private function cleanMeta(ActivityLog $log): array
+    {
+        return $this->removeSensitiveValues($log->meta ?? []);
+    }
+
+    private function modelName(ActivityLog $log): ?string
+    {
+        return $log->model_type ? Str::headline(class_basename($log->model_type)) : null;
+    }
+
+    private function formatAction(string $action): array
+    {
+        return [
+            'key' => $action,
+            'label' => Str::headline($action),
+            'color' => $this->actionColor($action),
+        ];
+    }
+
+    private function formatTimestamp(?Carbon $timestamp): array
+    {
+        return [
+            'iso' => $timestamp?->toIso8601String(),
+            'display' => $timestamp?->format('M j, Y g:i A'),
+            'relative' => $timestamp?->diffForHumans(),
         ];
     }
 
