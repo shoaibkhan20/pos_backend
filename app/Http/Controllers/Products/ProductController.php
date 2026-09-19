@@ -18,6 +18,7 @@ use App\Models\ProductType;
 use App\Models\ProductVariant;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Models\PurchaseItemReceiving;
 use App\Models\StockLot;
 use App\Models\SupplierAccount;
 use App\Models\WarehouseLocation;
@@ -291,7 +292,18 @@ class ProductController extends Controller
             }
 
             if ($product->is_variant_product) {
-                $data['variants'] = $product->variants->map(function ($variant) {
+                // Stock lots are authoritative once a variant has them. Older
+                // variants may only have an inventory row, so retain that as a
+                // backwards-compatible fallback.
+                $currentStockForVariant = static function (ProductVariant $variant): int {
+                    if ($variant->stockLots->isNotEmpty()) {
+                        return (int) $variant->stockLots->sum('remaining_qty');
+                    }
+
+                    return (int) ($variant->inventory?->current_stock ?? 0);
+                };
+
+                $data['variants'] = $product->variants->map(function ($variant) use ($currentStockForVariant) {
 
                     return [
                         'id' => $variant->id,
@@ -301,6 +313,7 @@ class ProductController extends Controller
                         'attribute_id' => optional(optional($variant->value)->attribute)->id,
                         'value' => optional($variant->value)->value,
                         'value_id' => optional($variant->value)->id,
+                        'current_stock' => $currentStockForVariant($variant),
                         'stock_lots' => $variant->stockLots->map(fn($sl) => [
                             'id' => $sl->id,
                             'quantity' => $sl->quantity,
@@ -310,11 +323,7 @@ class ProductController extends Controller
                         ])->values(),
                     ];
                 });
-                // Sum remaining_qty from StockLots (source of truth). Fall back to inventory cache if no lots exist.
-                $totalStock = $product->variants->sum(function ($v) {
-                    $fromLots = $v->stockLots->sum('remaining_qty');
-                    return $fromLots > 0 ? $fromLots : ($v->inventory->current_stock ?? 0);
-                });
+                $totalStock = $product->variants->sum($currentStockForVariant);
                 $data['inventory'] = [
                     'current_stock' => $totalStock,
                     'variants_count' => $product->variants->count(),
@@ -597,7 +606,7 @@ class ProductController extends Controller
         // ----------------------------
         // ✅ PRODUCT TYPE HANDLING   
         // ----------------------------
-        if (strtolower($productType->name) === 'variable' && $validated['is_variant_product']) {
+        if (strtolower($productType->name) !== 'catalogue' && $validated['is_variant_product']) {
             // 🔹 Variable product logic (unchanged)
             $variants = [];
             if (!empty($validated['variants'])) {
@@ -773,13 +782,33 @@ class ProductController extends Controller
 
             $totalPurchaseAmount = 0;
 
+            // Initial stock is already physically available, so every auto-created
+            // purchase line must also have a receiving record. Do not create a
+            // StockMovement here: inventory and StockLot were populated above and
+            // a movement would count the same opening stock twice.
+            $createReceivedPurchaseItem = static function (array $attributes, float $unitPrice): PurchaseItem {
+                $purchaseItem = PurchaseItem::create($attributes);
+
+                PurchaseItemReceiving::create([
+                    'purchase_item_id' => $purchaseItem->id,
+                    'received_quantity' => $attributes['quantity'],
+                    'purchase_price' => $unitPrice,
+                    'sale_prices' => null,
+                    'received_at' => now(),
+                    'batch_no' => null,
+                    'remarks' => 'Initial stock received on product creation',
+                ]);
+
+                return $purchaseItem;
+            };
+
             // 2) Line items — shape depends on product type
             if (strtolower($productType->name) === 'catalogue') {
                 // One PurchaseItem per catalogue article lot
                 foreach ($product->articles()->with('activeLots')->get() as $article) {
                     foreach ($article->activeLots as $lot) {
                         $lineTotal = $lot->quantity * $purchasePrice;
-                        PurchaseItem::create([
+                        $createReceivedPurchaseItem([
                             'purchase_id' => $purchase->id,
                             'itemable_type' => CatalogProductArticleLot::class,
                             'itemable_id' => $lot->id,
@@ -788,7 +817,7 @@ class ProductController extends Controller
                             'received_quantity' => $lot->quantity, // already received
                             'tax_percent' => $validated['applicable_tax'] ?? 0,
                             'status' => 'received',
-                        ]);
+                        ], $purchasePrice);
                         $totalPurchaseAmount += $lineTotal;
                     }
                 }
@@ -809,7 +838,7 @@ class ProductController extends Controller
                         continue;
 
                     $lineTotal = $v['quantity'] * $purchasePrice;
-                    PurchaseItem::create([
+                    $createReceivedPurchaseItem([
                         'purchase_id' => $purchase->id,
                         'itemable_type' => ProductVariant::class,
                         'itemable_id' => $variant->id,
@@ -818,7 +847,7 @@ class ProductController extends Controller
                         'received_quantity' => $v['quantity'],
                         'tax_percent' => $validated['applicable_tax'] ?? 0,
                         'status' => 'received',
-                    ]);
+                    ], $purchasePrice);
                     $totalPurchaseAmount += $lineTotal;
                 }
             } else {
@@ -826,7 +855,7 @@ class ProductController extends Controller
                 $qty = $validated['quantity'] ?? 0;
                 $variant = $product->variants()->first();
                 if ($variant && $qty > 0) {
-                    PurchaseItem::create([
+                    $createReceivedPurchaseItem([
                         'purchase_id' => $purchase->id,
                         'itemable_type' => ProductVariant::class,
                         'itemable_id' => $variant->id,
@@ -835,7 +864,7 @@ class ProductController extends Controller
                         'received_quantity' => $qty,
                         'tax_percent' => $validated['applicable_tax'] ?? 0,
                         'status' => 'received',
-                    ]);
+                    ], $purchasePrice);
                     $totalPurchaseAmount = $qty * $purchasePrice;
                 }
             }
