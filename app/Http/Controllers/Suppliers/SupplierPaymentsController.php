@@ -22,30 +22,32 @@ class SupplierPaymentsController extends Controller
 
     public function index(Request $request)
     {
+        \App\Support\ListingSearch::term();
         try {
             // Optional filter by supplier
             $supplierId = $request->query('supplier_id');
-            $query = SupplierAccount::with('supplier', 'payments');
+            $query = SupplierAccount::with('supplier')->withMax('payments as last_payment_date', 'payment_date');
             if ($supplierId) {
                 $query->where('supplier_id', $supplierId);
             }
             // Get all supplier accounts
-            $accounts = $query->get();
+            $accounts = $query->orderBy('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
             // Map to summary
-            $data = $accounts->map(function ($account) {
+            $data = $accounts->getCollection()->map(function ($account) {
                 // Sum of all payments for this account
                 return [
                     'supplier_account_id' => $account->id,
                     'supplier_id' => $account->supplier->id,
                     'supplier_name' => $account->supplier->name,
                     'current_balance' => $account->balance,
-                    'last_payment_date' => $account->payments()->latest('payment_date')->value('payment_date'),
+                    'last_payment_date' => $account->last_payment_date,
                 ];
             });
             return response()->json([
                 'success' => true,
                 'message' => 'Supplier payments summary fetched successfully.',
                 'data' => $data,
+                'pagination' => $this->pagination($accounts),
             ]);
 
         } catch (\Exception $e) {
@@ -112,17 +114,16 @@ class SupplierPaymentsController extends Controller
 
     public function show(Request $request, $supplierId)
     {
+        \App\Support\ListingSearch::term();
         try {
             // Load supplier account with supplier and transactions
-            $account = SupplierAccount::with([
-                'supplier:id,name',
-                'transactions.payment' => function ($query) {
-                    $query->select('id', 'supplier_account_id', 'payment_date', 'amount', 'payment_method', 'notes', 'receipt_image');
-                },
-            ])->where('supplier_id', $supplierId)->firstOrFail();
+            $account = SupplierAccount::with('supplier:id,name')->where('supplier_id', $supplierId)->firstOrFail();
+            $paginator = $account->transactions()
+                ->with('payment:id,supplier_account_id,payment_date,amount,payment_method,notes,receipt_image')
+                ->orderByDesc('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
             // Traverse transactions and merge payment info if exists
-            $transactions = $account->transactions->map(function ($tx) {
+            $transactions = $paginator->getCollection()->map(function ($tx) {
                 $data = [
                     'transaction_id' => $tx->id,
                     'type' => $tx->transaction_type,
@@ -154,6 +155,7 @@ class SupplierPaymentsController extends Controller
                 'supplier_name' => $account->supplier->name,
                 'current_balance' => $account->balance,
                 'transactions' => $transactions,
+                'pagination' => $this->pagination($paginator),
                 'created_at' => $account->created_at->format('Y-m-d H:i:s'),
             ];
 

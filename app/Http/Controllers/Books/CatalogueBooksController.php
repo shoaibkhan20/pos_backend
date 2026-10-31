@@ -22,25 +22,12 @@ class CatalogueBooksController extends Controller
         $limit = min($limit, 100);
 
         // Get filter parameters
-        $searchQuery = $request->query('search');
+        $searchQuery = \App\Support\ListingSearch::term();
 
         $query = CatalogueBook::with(['category', 'subCategory', 'colors:id,name', 'shapes:id,name'])->withCount([
             'issues as total_issues_count',
             'activeIssues as active_issues_count',
         ])->withSum('activeIssues as active_issued_quantity', 'quantity');
-
-        // =============================
-        // Apply General Search Filter
-        // =============================
-        if ($searchQuery) {
-            $query->where(function ($q) use ($searchQuery) {
-                $q->where('name', 'like', "%{$searchQuery}%")
-                    ->orWhere('description', 'like', "%{$searchQuery}%")
-                    ->orWhere('price_code', 'like', "%{$searchQuery}%")
-                    ->orWhere('company_name', 'like', "%{$searchQuery}%")
-                    ->orWhere('location', 'like', "%{$searchQuery}%");
-            });
-        }
 
         // Exact matches / filters
         if ($request->has('catalogue_book_category_id')) {
@@ -59,7 +46,7 @@ class CatalogueBooksController extends Controller
             $query->whereDate('date', $request->query('date'));
         }
 
-        $paginator = $query->latest()->paginate($limit);
+        $paginator = $query->latest()->tap(fn ($query) => $this->applySearch($query))->paginate($limit);
 
         $books = $paginator->getCollection()->map(fn($book) => $this->format($book));
 
@@ -147,18 +134,23 @@ class CatalogueBooksController extends Controller
             'subCategory',
             'colors:id,name',
             'shapes:id,name',
-            'activeIssues' => fn($q) => $q->with('bookIssue')->orderByDesc('created_at'),
-        ])->find($id);
+
+        ])->withCount('activeIssues as active_issues_count')->withSum('activeIssues as active_issued_quantity', 'quantity')->find($id);
 
         if (!$book) {
             return $this->notFound();
         }
+
+        $issuesPaginator = $book->activeIssues()->with('bookIssue')->orderByDesc('created_at')->orderByDesc('id')
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize(), ['*'], 'issues_page');
+        $book->setRelation('activeIssues', $issuesPaginator->getCollection());
 
         return response()->json([
             'success' => true,
             'message' => 'Book fetched successfully',
             'data' => [
                 ...$this->format($book),
+                'issues_pagination' => $this->pagination($issuesPaginator),
                 'active_issues' => $book->activeIssues->map(fn($item) => $this->formatIssue($item))->values(),
                 // Kept for existing frontend clients.
                 'issues' => $book->activeIssues->map(fn($item) => $this->formatIssue($item))->values(),
@@ -290,7 +282,9 @@ class CatalogueBooksController extends Controller
 
     private function format(CatalogueBook $book): array
     {
-        $issuedQuantity = (int) ($book->active_issued_quantity ?? $book->issuedQuantity());
+        $issuedQuantity = (int) (array_key_exists('active_issued_quantity', $book->getAttributes())
+            ? ($book->active_issued_quantity ?? 0)
+            : $book->issuedQuantity());
         $availableQuantity = max(0, $book->quantity - $issuedQuantity);
         $status = match (true) {
             $availableQuantity <= 0 => 'unavailable',

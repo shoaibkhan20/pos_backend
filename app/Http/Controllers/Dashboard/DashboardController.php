@@ -196,12 +196,13 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        // Step 2: Load only the 5 SaleItem models needed for display names
-        return $topItems->map(function ($row) {
-            $saleItem = SaleItem::with('itemable')
-                ->where('itemable_type', $row->itemable_type)
-                ->where('itemable_id', $row->itemable_id)
-                ->first();
+        // Eager load names for the bounded set of ranked polymorphic items.
+        $items = new \Illuminate\Database\Eloquent\Collection($topItems->map(fn ($row) =>
+            new SaleItem(['itemable_type' => $row->itemable_type, 'itemable_id' => $row->itemable_id])
+        )->all());
+        $items->load(['itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations())]);
+        return $topItems->map(function ($row, $index) use ($items) {
+            $saleItem = $items[$index];
 
             return [
                 'name'     => $saleItem?->displayName() ?? 'Unknown',

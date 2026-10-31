@@ -21,10 +21,11 @@ class ProductBatchController extends Controller
     public function index()
     {
         //
-        $batches = ProductBatch::all();
+        $batches = ProductBatch::orderByDesc('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
         return response()->json([
-            'data' => $batches,
+            'data' => $batches->items(),
+            'pagination' => $this->pagination($batches),
         ]);
     }
 

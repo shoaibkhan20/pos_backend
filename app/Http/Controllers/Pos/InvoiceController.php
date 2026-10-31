@@ -29,13 +29,14 @@ class InvoiceController extends Controller
                 'sale.customer:id,name,customer_type_id',
                 'sale.customer.type:id,name',
                 'sale.items',
+                'sale.items.itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations()),
                 'sale.returns.refund',
             ])
             ->orderByDesc('invoices.id')
-            ->get();
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
         // Transform payload into a DTO
-        $data = $invoices->map(function ($inv) {
+        $data = $invoices->getCollection()->map(function ($inv) {
             $sale = $inv->sale;
             $returned = (float) $sale->returns->sum('total_amount');
             $refunded = (float) $sale->returns->sum(fn ($return) => $return->refund?->amount ?? 0);
@@ -64,6 +65,7 @@ class InvoiceController extends Controller
             'success' => true,
             'message' => 'Invoices fetched successfully',
             'data' => $data,
+            'pagination' => $this->pagination($invoices),
         ]);
     }
 
@@ -87,6 +89,7 @@ class InvoiceController extends Controller
                 'sale.customer.type:id,name',
                 'sale.payments:id,sale_id,amount,payment_method,payment_date',
                 'sale.items',
+                'sale.items.itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations()),
                 'sale.items.returns.posReturn.refund',
                 'sale.returns.refund',
             ])

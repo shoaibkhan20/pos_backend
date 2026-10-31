@@ -11,13 +11,14 @@ class InventoryController extends Controller
 {
     public function inventoryReport()
     {
-        $products = Product::query()
+        $query = Product::query()
             ->select(['id', 'name', 'sku_prefix', 'category_id', 'brand_id', 'product_type_id', 'is_variant_product'])
             ->with([
                 'category:id,name',
                 'brand:id,name',
                 'type:id,name',
 
+                'prices.customerType:id,name',
                 'prices:id,product_id,customer_type_id,price,effective_from,effective_to',
 
                 'variants:id,product_id,variant_value_id,sku',
@@ -26,8 +27,8 @@ class InventoryController extends Controller
 
                 'batches:id,product_id,batch_number,has_variation,quantity,warehouse_location,rack_number,base_price',
             ])
-            ->get()
-            ->map(function ($product) {
+            ->orderBy('id')->tap(fn ($query) => $this->applySearch($query));
+        $products = $query->get()->map(function ($product) {
 
                 /** -----------------------------------------------
                  *  1️⃣ VARIANT PRODUCT FLOW
@@ -50,7 +51,7 @@ class InventoryController extends Controller
                         'variants' => $product->variants->map(function ($variant) {
                             return [
                                 'variant_id' => $variant->id,
-                                'variant_value' => $variant->variantValue->value ?? '',
+                                'variant_value' => $variant->value->value ?? '',
                                 'sku' => $variant->sku,
                                 'current_stock' => $variant->inventory->current_stock ?? 0,
                             ];
@@ -87,7 +88,7 @@ class InventoryController extends Controller
                     'sku_prefix' => $product->sku_prefix,
                     'category' => $product->category->name ?? null,
                     'brand' => $product->brand->name ?? null,
-                    'product_type' => $product->productType->name ?? null,
+                    'product_type' => $product->type->name ?? null,
                     'is_variant_product' => false,
 
                     // Simple product stock

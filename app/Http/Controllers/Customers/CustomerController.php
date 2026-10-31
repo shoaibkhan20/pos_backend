@@ -15,7 +15,8 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        $customers = Customer::with('type', 'ledger')->get()->map(function ($customer) {
+        $paginator = Customer::with('type', 'ledger')->orderBy('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
+        $customers = $paginator->getCollection()->map(function ($customer) {
             return [
                 'id' => $customer->id,
                 'name' => $customer->name,
@@ -33,6 +34,7 @@ class CustomerController extends Controller
             'success' => true,
             'message' => 'Customers fetched successfully',
             'data' => $customers,
+            'pagination' => $this->pagination($paginator),
             'error' => null,
         ]);
     }
@@ -230,7 +232,7 @@ class CustomerController extends Controller
         // Fetch transactions (remove unnecessary timestamps)
         $transactions = CustomerLedgerTransaction::where('customer_id', $customerId)
             ->orderBy('id', 'desc')
-            ->get([
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize(), [
                 'id',
                 'sale_id',
                 'type',
@@ -245,7 +247,8 @@ class CustomerController extends Controller
                 'customer_id' => $customer->id,
                 'customer_name' => $customer->name,
                 'balance' => $ledger->balance,
-                'transactions' => $transactions,
+                'transactions' => $transactions->items(),
+                'pagination' => $this->pagination($transactions),
             ],
         ]);
     }

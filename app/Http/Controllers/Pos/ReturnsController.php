@@ -22,7 +22,7 @@ class ReturnsController extends Controller
     {
         $invoice = Invoice::with([
             'sale.items.returns',
-            'sale.items.itemable', // polymorphic
+            'sale.items.itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations()), // polymorphic
             'sale.customer',
             'sale.payments'
         ])->where('invoice_number', $invoiceNumber)->first();

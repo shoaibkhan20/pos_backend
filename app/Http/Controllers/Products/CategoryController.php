@@ -78,24 +78,22 @@ class CategoryController extends Controller
 
     public function show(Category $category)
     {
-        $category->loadCount('products')->load([
-            'products' => function ($query) {
-                $query->select('id', 'category_id', 'brand_id', 'product_type_id', 'name', 'is_variant_product')
-                    ->with([
-                        'brand:id,name',
-                        'type:id,name',
-                        'images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
-                        'variants:id,product_id',
-                        'variants.inventory:id,variant_id,current_stock',
-                        'variants.stockLots:id,itemable_id,itemable_type,remaining_qty',
-                        'articles:id,product_id',
-                        'articles.images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
-                        'articles.activeLots:id,article_id,quantity,is_active',
-                    ]);
-            },
-        ]);
+        $category->loadCount('products');
+        $paginator = $category->products()->select('id', 'category_id', 'brand_id', 'product_type_id', 'name', 'is_variant_product')
+            ->with([
+                'brand:id,name',
+                'type:id,name',
+                'images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
+                'variants:id,product_id',
+                'variants.inventory:id,variant_id,current_stock',
+                'variants.stockLots:id,itemable_id,itemable_type,remaining_qty',
+                'articles:id,product_id',
+                'articles.images:id,imageable_id,imageable_type,image_url,is_primary,created_at',
+                'articles.activeLots:id,article_id,quantity,is_active',
+            ])
+            ->orderBy('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
-        $products = $category->products->map(function ($product) {
+        $products = $paginator->getCollection()->map(function ($product) {
             $isCatalogue = strtolower($product->type?->name ?? '') === 'catalogue';
 
             if ($isCatalogue) {
@@ -140,6 +138,7 @@ class CategoryController extends Controller
                 'parent_id' => $category->parent_id,
                 'total_product' => $category->products_count,
                 'products' => $products,
+                'pagination' => $this->pagination($paginator),
             ],
             'errors' => null,
         ], 200);

@@ -31,7 +31,7 @@ class PosController extends Controller
         // Step 1: Customer type lookup
         // =============================
         $typeSlug = $request->query('customer_type');
-        $searchQuery = $request->query('search');
+        $searchQuery = \App\Support\ListingSearch::term();
 
         if (!$typeSlug) {
             return response()->json([
@@ -75,7 +75,7 @@ class PosController extends Controller
         // =============================
         // Step 3: Pagination params
         // =============================
-        $perPage = $request->query('limit', 10);
+        $perPage = $this->pageSize(10);
         // =============================
         // Step 4: Query with SQL Filtering
         // =============================
@@ -169,47 +169,7 @@ class PosController extends Controller
         // =============================
         // Step 4.5: Apply Search Filter
         // =============================
-        if ($searchQuery) {
-            $productsQuery->where(function ($q) use ($searchQuery) {
-                $q->where('name', 'like', "%{$searchQuery}%")
-                    // Search in category name
-                    ->orWhereHas('category', function ($categoryQuery) use ($searchQuery) {
-                        $categoryQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in brand name
-                    ->orWhereHas('brand', function ($brandQuery) use ($searchQuery) {
-                        $brandQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in unit name
-                    ->orWhereHas('unit', function ($unitQuery) use ($searchQuery) {
-                        $unitQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in product type
-                    ->orWhereHas('type', function ($typeQuery) use ($searchQuery) {
-                        $typeQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variant SKU
-                    ->orWhereHas('variants', function ($variantQuery) use ($searchQuery) {
-                        $variantQuery->where('sku', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variant attribute values
-                    ->orWhereHas('variants.value', function ($valueQuery) use ($searchQuery) {
-                        $valueQuery->where('value', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variant attribute names
-                    ->orWhereHas('variants.value.attribute', function ($attrQuery) use ($searchQuery) {
-                        $attrQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in article numbers (for catalogue products)
-                    ->orWhereHas('articles', function ($articleQuery) use ($searchQuery) {
-                        $articleQuery->where('article_number', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in lot numbers (for catalogue products)
-                    ->orWhereHas('articles.lots', function ($lotQuery) use ($searchQuery) {
-                        $lotQuery->where('lot_number', 'like', "%{$searchQuery}%");
-                    });
-            });
-        }
+
 
         if ($categoryId) {
             $productsQuery->where('category_id', $categoryId);
@@ -217,7 +177,7 @@ class PosController extends Controller
 
         $products = $productsQuery
             ->orderByDesc('id')
-            ->paginate($perPage);
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($perPage);
         // =============================
         // Step 5: Transform response (FULL ORIGINAL STRUCTURE)
         // =============================
@@ -954,11 +914,12 @@ class PosController extends Controller
     // }
     public function sales()
     {
-        $sales = Sale::with(['customer', 'items', 'payments.paymentOption', 'taxes'])->orderBy('id', 'desc')->get();
+        $sales = Sale::with(['customer', 'items', 'payments.paymentOption', 'taxes'])->orderBy('id', 'desc')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
         return response()->json([
             'success' => true,
-            'data' => $sales,
+            'data' => $sales->items(),
+            'pagination' => $this->pagination($sales),
         ]);
     }
 }

@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             VariantAttributeSeeder::class,
             VariantValueSeeder::class,
             CustomerTypeSeeder::class,
+            CurrencySeeder::class,
             // ProductSeeder::class,
         ]);
     }

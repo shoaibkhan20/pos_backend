@@ -15,7 +15,7 @@ class CustomerTypeController extends Controller
      */
     public function index()
     {
-        $types = CustomerType::select('id', 'name', 'created_at')
+        $types = CustomerType::with('creator')->select('id', 'name', 'created_at')
             ->orderBy('id','asc')
             ->get()
             ->map(function ($type) {

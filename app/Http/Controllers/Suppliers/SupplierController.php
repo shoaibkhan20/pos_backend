@@ -19,10 +19,10 @@ class SupplierController extends Controller
         }
 
         // Eager load account relationship
-        $suppliers = $query->with('account')->get()->makeHidden(['created_at', 'updated_at', 'deleted_at']);
+        $suppliers = $query->with('account')->orderBy('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
         // Map suppliers to include account details safely
-        $data = $suppliers->map(function ($supplier) {
+        $data = $suppliers->getCollection()->map(function ($supplier) {
             return [
                 'id' => $supplier->id,
                 'name' => $supplier->name,
@@ -44,6 +44,7 @@ class SupplierController extends Controller
             'success' => true,
             'message' => 'Suppliers fetched successfully',
             'data' => $data,
+            'pagination' => $this->pagination($suppliers),
             'errors' => null,
         ]);
     }

@@ -52,7 +52,7 @@ class ProductController extends Controller
         $limit = $limit > 0 ? $limit : 10;
         $limit = min($limit, 100);
         // Get all filter parameters
-        $searchQuery = $request->query('search');
+        $searchQuery = \App\Support\ListingSearch::term();
         $categoryFilter = $request->query('category');
         $productTypeFilter = $request->query('product_type');
         $colorFilter = $request->query('color');
@@ -60,6 +60,9 @@ class ProductController extends Controller
         $brandFilter = $request->query('brand');
         $supplierFilter = $request->query('supplier');
         $query = Product::with([
+            'variants.activeStockLots.supplier',
+            'articles.activeLots.activeStockLots.supplier',
+            'articles.activeLots.supplier',
             'brand:id,name',
             'category:id,name',
             'unit:id,name,abbreviation',
@@ -75,6 +78,7 @@ class ProductController extends Controller
             'articles.activeLots.warehouseLocations',
             'articles.activeLots.stockLots:id,itemable_id,itemable_type,expiry_date',
             'articles.primaryImage',
+            'articles.images',
             'articles.colors:name',
             'articles.shapes:name',
             'colors:id,name',
@@ -102,75 +106,6 @@ class ProductController extends Controller
                 'base_unit_value',
                 'expiry_threshold',
             ]);
-
-        // =============================
-        // Apply General Search Filter
-        // =============================
-        if ($searchQuery) {
-            $query->where(function ($q) use ($searchQuery) {
-                $q->where('name', 'like', "%{$searchQuery}%")
-                    ->orWhere('sku_prefix', 'like', "%{$searchQuery}%")
-                    ->orWhere('barcode', 'like', "%{$searchQuery}%")
-                    ->orWhere('description', 'like', "%{$searchQuery}%")
-                    ->orWhere('base_unit_name', 'like', "%{$searchQuery}%")
-                    // Search in brand
-                    ->orWhereHas('brand', function ($brandQuery) use ($searchQuery) {
-                        $brandQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in category
-                    ->orWhereHas('category', function ($categoryQuery) use ($searchQuery) {
-                        $categoryQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in supplier (via stock lots)
-                    ->orWhereHas('variants.activeStockLots.supplier', function ($supplierQuery) use ($searchQuery) {
-                        $supplierQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    ->orWhereHas('articles.activeLots.activeStockLots.supplier', function ($supplierQuery) use ($searchQuery) {
-                        $supplierQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in unit
-                    ->orWhereHas('unit', function ($unitQuery) use ($searchQuery) {
-                        $unitQuery->where('name', 'like', "%{$searchQuery}%")
-                            ->orWhere('abbreviation', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in type
-                    ->orWhereHas('type', function ($typeQuery) use ($searchQuery) {
-                        $typeQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in tax type
-                    ->orWhereHas('taxType', function ($taxQuery) use ($searchQuery) {
-                        $taxQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variants SKU
-                    ->orWhereHas('variants', function ($variantQuery) use ($searchQuery) {
-                        $variantQuery->where('sku', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variant attribute values
-                    ->orWhereHas('variants.value', function ($valueQuery) use ($searchQuery) {
-                        $valueQuery->where('value', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in variant attribute names
-                    ->orWhereHas('variants.value.attribute', function ($attrQuery) use ($searchQuery) {
-                        $attrQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in colors
-                    ->orWhereHas('articles.colors', function ($colorQuery) use ($searchQuery) {
-                        $colorQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in shapes
-                    ->orWhereHas('articles.shapes', function ($shapeQuery) use ($searchQuery) {
-                        $shapeQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in product colors
-                    ->orWhereHas('colors', function ($colorQuery) use ($searchQuery) {
-                        $colorQuery->where('name', 'like', "%{$searchQuery}%");
-                    })
-                    // Search in product shapes
-                    ->orWhereHas('shapes', function ($shapeQuery) use ($searchQuery) {
-                        $shapeQuery->where('name', 'like', "%{$searchQuery}%");
-                    });
-            });
-        }
 
         // =============================
         // Apply Specific Filters
@@ -225,7 +160,7 @@ class ProductController extends Controller
                 });
             });
         }
-        $paginator = $query->latest()->paginate($limit);
+        $paginator = $query->latest()->tap(fn ($query) => $this->applySearch($query))->paginate($limit);
 
         $products = $paginator->getCollection()->map(function ($product) {
             $data = [
@@ -351,7 +286,7 @@ class ProductController extends Controller
                         return [
                             'article_id' => $article->id,
                             'article_number' => $article->article_number,
-                            'current_stock' => $article->current_stock,
+                            'current_stock' => $article->activeLots->sum('quantity'),
                             'primary_image' => $article->primaryImage
                                 ? asset('storage/' . $article->primaryImage->image_url)
                                 : null,
@@ -900,6 +835,8 @@ class ProductController extends Controller
     public function show($id, $message = null): JsonResponse
     {
         $product = Product::with([
+            'variants.activeStockLots.supplier',
+            'articles.activeLots.activeStockLots.supplier',
             'brand:id,name',
             'category:id,name',
             'unit:id,name',
@@ -916,7 +853,7 @@ class ProductController extends Controller
                     ->where('is_active', true)
                     ->with([
                         'images:id,imageable_id,imageable_type,image_url,created_at',
-                        'lots' => fn($lq) => $lq->where('is_active', true)->with(['warehouseLocations', 'stockLots']),
+                        'lots' => fn($lq) => $lq->where('is_active', true)->with(['warehouseLocations', 'stockLots', 'activeStockCheck.flaggedBy']),
                         'colors:name',
                         'shapes:name',
                     ]);
@@ -1032,11 +969,12 @@ class ProductController extends Controller
                 }
             })
             ->whereHas('purchase')
-            ->get()
-            ->sortByDesc(fn($item) => $item->purchase?->invoice_date ?? $item->created_at)
-            ->values();
+            ->orderByDesc(\App\Models\Purchase::select('invoice_date')->whereColumn('purchases.id', 'purchase_items.purchase_id'))
+            ->orderByDesc('id')
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize(), ['*'], 'history_page');
 
-        $data['purchase_history'] = $purchaseItems->map(function (PurchaseItem $item) {
+        $data['purchase_history_pagination'] = $this->pagination($purchaseItems);
+        $data['purchase_history'] = $purchaseItems->getCollection()->map(function (PurchaseItem $item) {
             $receivedQuantity = $item->receivings->sum('received_quantity');
             $receivedValue = $item->receivings->sum(
                 fn($receiving) => (float) $receiving->purchase_price * (int) $receiving->received_quantity
@@ -1237,7 +1175,7 @@ class ProductController extends Controller
     public function trashedProducts(Request $request): JsonResponse
     {
         $limit = max(1, min((int) $request->query('limit', 10), 100));
-        $searchQuery = $request->query('search');
+        $searchQuery = \App\Support\ListingSearch::term();
 
         $query = Product::onlyTrashed()
             ->with([
@@ -1246,19 +1184,12 @@ class ProductController extends Controller
                 'unit:id,name,abbreviation',
                 'type:id,name',
             ])
-            ->when($searchQuery, function ($query, $searchQuery) {
-                $query->where(function ($query) use ($searchQuery) {
-                    $query->where('name', 'like', "%{$searchQuery}%")
-                        ->orWhere('sku_prefix', 'like', "%{$searchQuery}%")
-                        ->orWhere('barcode', 'like', "%{$searchQuery}%");
-                });
-            })
             ->latest('deleted_at');
 
         return response()->json([
             'success' => true,
             'message' => 'Soft-deleted products retrieved successfully',
-            'data' => $query->paginate($limit),
+            'data' => $query->tap(fn ($query) => $this->applySearch($query))->paginate($limit),
             'errors' => null,
         ]);
     }

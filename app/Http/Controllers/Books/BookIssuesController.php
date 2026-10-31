@@ -36,12 +36,14 @@ class BookIssuesController extends Controller
             $query->overdue();
         }
 
-        $issues = $query->get()->map(fn($i) => $this->format($i));
+        $paginator = $query->orderByDesc('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
+        $issues = $paginator->getCollection()->map(fn($i) => $this->format($i));
 
         return response()->json([
             'success' => true,
             'message' => 'Book issues fetched successfully',
             'data' => $issues,
+            'pagination' => $this->pagination($paginator),
             'error' => null,
         ]);
     }

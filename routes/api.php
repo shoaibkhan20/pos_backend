@@ -40,6 +40,8 @@ use App\Http\Controllers\Testing\TestingResetController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use App\Http\Controllers\CurrencyController;
+
 
 Route::get('/', function () {
     // DB check
@@ -93,18 +95,18 @@ Route::middleware(['auth:sanctum'])->group(function () {
     })->middleware('throttle:60,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
     // TESTING ONLY — Remove before production
-    Route::delete('/testing/reset-sales',     [TestingResetController::class, 'resetSales']);
+    Route::delete('/testing/reset-sales', [TestingResetController::class, 'resetSales']);
     Route::delete('/testing/reset-purchases', [TestingResetController::class, 'resetPurchases']);
     // Dashboard Statistics
     Route::get('/dashboard/statistics', [DashboardController::class, 'statistics']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/users', [UserController::class, 'register']);
     Route::get('/users', [UserController::class, 'index']);
+    // Static routes must precede /users/{id}.
+    Route::get('users/trashed', [UserController::class, 'trashedUsers']);
     Route::get('/users/{id}', [UserController::class, 'show']);
     Route::patch('/users/{id}', [UserController::class, 'update']);
     Route::delete('/users/{id}', [UserController::class, 'destroy']);
-    // Static routes FIRST (before any {id} routes)
-    Route::get('users/trashed', [UserController::class, 'trashedUsers']);
     Route::post('users/{id}/restore', [UserController::class, 'restore']);
     Route::delete('users/{id}/force', [UserController::class, 'forceDelete']);
     Route::post('/pin/set', [AuthController::class, 'setPin']);
@@ -229,11 +231,15 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('catalogue-book-categories', CatalogueBookCategoryController::class);
     Route::apiResource('catalogue-books', CatalogueBooksController::class);
     // Book Issues (issue / return / lost)
-    Route::get('book-issues',                [BookIssuesController::class, 'index']);
-    Route::post('book-issues',               [BookIssuesController::class, 'store']);
-    Route::post('book-issues/search',         [BookIssuesController::class, 'findByTracking']);
-    Route::get('book-issues/{id}',           [BookIssuesController::class, 'show']);
+    Route::get('book-issues', [BookIssuesController::class, 'index']);
+    Route::post('book-issues', [BookIssuesController::class, 'store']);
+    Route::post('book-issues/search', [BookIssuesController::class, 'findByTracking']);
+    Route::get('book-issues/{id}', [BookIssuesController::class, 'show']);
     // Item-level return / lost (operates on individual books within an issue)
-    Route::patch('book-issue-items/{itemId}/return',  [BookIssuesController::class, 'returnItem']);
-    Route::patch('book-issue-items/{itemId}/lost',    [BookIssuesController::class, 'markItemLost']);
+    Route::patch('book-issue-items/{itemId}/return', [BookIssuesController::class, 'returnItem']);
+    Route::patch('book-issue-items/{itemId}/lost', [BookIssuesController::class, 'markItemLost']);
+    // currency managements
+    Route::apiResource('currencies', CurrencyController::class);
+    Route::get('active/currencies', [CurrencyController::class, 'activeCurrency']);
+    Route::patch('currencies/{currency}/activate', [CurrencyController::class, 'activate']);
 });

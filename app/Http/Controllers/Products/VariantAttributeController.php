@@ -12,11 +12,11 @@ class VariantAttributeController extends Controller
     // 🔹 List all attributes with their values
     public function index()
     {
-        $attributes = VariantAttribute::select('id', 'name', 'display_order')
+        $attributes = VariantAttribute::with('values:id,attribute_id,value')->select('id', 'name', 'display_order')
             ->orderBy('id', 'asc')
             ->get()
             ->map(function ($attribute) {
-                return $this->getAttributeData($attribute->id);
+                return $this->formatAttribute($attribute);
             });
 
         return response()->json([
@@ -252,6 +252,11 @@ class VariantAttributeController extends Controller
             ->select('id', 'name')
             ->findOrFail($id);
 
+        return $this->formatAttribute($attribute);
+    }
+
+    private function formatAttribute(VariantAttribute $attribute): array
+    {
         return [
             'id' => $attribute->id,
             'name' => $attribute->name,

@@ -58,7 +58,7 @@ class PurchaseController extends Controller
             $query->where('supplier_id', $request->supplier_id);
         }
 
-        $purchases = $query->orderBy('id', 'desc')->paginate($perPage);
+        $purchases = $query->orderBy('id', 'desc')->tap(fn ($query) => $this->applySearch($query))->paginate($perPage);
         $data = $purchases->getCollection()->map(function ($purchase) {
             // Calculate upfront payment used
             $usedPayment = $purchase->payments
@@ -332,7 +332,8 @@ class PurchaseController extends Controller
         $purchase = Purchase::with([
             'supplier:id,name,phone,email',
             'products.batch', // batch relationship
-            'products.itemable',
+            'products' => fn ($q) => $q->withSum('receivings', 'received_quantity')->withSum('returns', 'quantity'),
+            'products.itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations()),
             'payments.payment:id,amount,payment_method,payment_date,notes,receipt_image',
         ])->findOrFail($id);
 
@@ -358,7 +359,7 @@ class PurchaseController extends Controller
                 ->pluck('id');
         }
 
-        $previousReceivings = PurchaseItemReceiving::query()
+        $receivingHistory = PurchaseItemReceiving::query()
             ->with(['purchaseItem.itemable', 'purchaseItem.purchase:id,invoice_no,invoice_date'])
             ->whereHas('purchaseItem', function ($query) use ($purchase, $itemableIdsByType) {
                 $query->where('purchase_id', '!=', $purchase->id)
@@ -379,15 +380,18 @@ class PurchaseController extends Controller
             })
             ->orderByDesc('received_at')
             ->orderByDesc('id')
-            ->get()
-            ->groupBy(function ($receiving) {
-                $item = $receiving->purchaseItem;
-
-                return $item->isCatalogueLot()
-                    ? CatalogProductArticleLot::class.':article:'.$item->catalogueLot?->article_id
-                    : $item->itemable_type.':'.$item->itemable_id;
-            })
-            ->map->first();
+            ->lazy(200);
+        // Keep only the newest snapshot per item/article, without hydrating all history.
+        $previousReceivings = collect();
+        foreach ($receivingHistory as $receiving) {
+            $item = $receiving->purchaseItem;
+            $key = $item->isCatalogueLot()
+                ? CatalogProductArticleLot::class.':article:'.$item->catalogueLot?->article_id
+                : $item->itemable_type.':'.$item->itemable_id;
+            if (!$previousReceivings->has($key)) {
+                $previousReceivings->put($key, $receiving);
+            }
+        }
         // Payment summaries
         $totalPaid = $purchase->payments
             ->where('type', 'debit')
@@ -437,8 +441,8 @@ class PurchaseController extends Controller
                 'variant_id' => $variant_id,
                 'name' => $name,
                 'quantity' => $p->quantity,
-                'received_quantity' => $p->totalReceivedQuantity(),
-                'returns_quantity' => $p->totalReturnsQuantity(),
+                'received_quantity' => (string) ($p->receivings_sum_received_quantity ?? 0),
+                'returns_quantity' => ($p->returns_sum_quantity ?? 0),
                 'tax_percent' => $p->tax_percent,
                 'status' => $p->status,
                 'previous_purchase_price' => $previousReceiving?->purchase_price !== null

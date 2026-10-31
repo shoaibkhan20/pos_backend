@@ -12,9 +12,9 @@ class UserController extends Controller
     public function index()
     {
         // ✅ Eager load user's role and that role's permissions
-        $users = User::with('roles.permissions')->orderBy('id', 'asc')->get();
+        $users = User::with('roles.permissions')->orderBy('id', 'asc')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
         // ✅ Format data for clean response
-        $data = $users->map(function ($user) {
+        $data = $users->getCollection()->map(function ($user) {
             $role = $user->roles->first(); // only one role per user
 
             return [
@@ -34,6 +34,7 @@ class UserController extends Controller
             'success' => true,
             'message' => 'Users retrieved successfully',
             'data' => $data,
+            'pagination' => $this->pagination($users),
             'error' => null,
         ], 200);
     }
@@ -200,9 +201,9 @@ class UserController extends Controller
      */
     public function trashedUsers()
     {
-        $users = User::onlyTrashed()->with('roles.permissions')->orderBy('id', 'asc')->get();
+        $users = User::onlyTrashed()->with('roles.permissions')->orderBy('id', 'asc')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
 
-        $data = $users->map(function ($user) {
+        $data = $users->getCollection()->map(function ($user) {
             $role = $user->roles->first();
 
             return [
@@ -221,6 +222,7 @@ class UserController extends Controller
             'success' => true,
             'message' => 'Trashed users retrieved successfully',
             'data' => $data,
+            'pagination' => $this->pagination($users),
             'error' => null,
         ], 200);
     }

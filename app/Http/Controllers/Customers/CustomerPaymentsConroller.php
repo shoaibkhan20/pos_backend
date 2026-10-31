@@ -17,7 +17,8 @@ class CustomerPaymentsConroller extends Controller
     {
         $request->validate([
             'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|string'
+            'payment_method' => 'required|string',
+            'payment_option_id' => 'nullable|exists:payment_options,id'
         ]);
 
         return DB::transaction(function () use ($request, $customerId) {
@@ -59,7 +60,7 @@ class CustomerPaymentsConroller extends Controller
                 if ($remainingAmount <= 0) {
                     break;
                 }
-                $alreadyPaid = $sale->paidAmount();
+                $alreadyPaid = (float) $sale->payments->sum('amount');
                 $due = $sale->grand_total - $alreadyPaid;
                 if ($due <= 0) {
                     continue;
@@ -69,6 +70,7 @@ class CustomerPaymentsConroller extends Controller
                 SalePayment::create([
                     'sale_id' => $sale->id,
                     'payment_method' => $request->payment_method, 
+                    'payment_option_id' => $request->payment_option_id ?? 'null',
                     'amount' => $payAmount,
                     'received_by' => auth()->id(),
                     'payment_date' => now(),

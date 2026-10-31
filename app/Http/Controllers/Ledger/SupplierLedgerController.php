@@ -22,8 +22,8 @@ class SupplierLedgerController extends Controller
             ->with(['purchase'])
             ->orderBy('created_at')
             ->orderBy('id')
-            ->get();
-        $ledger = $transactions->map(function ($t) {
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
+        $ledger = $transactions->getCollection()->map(function ($t) {
             $type = strtolower(trim($t->type));
             $isDebit = $type === 'debit';
             $isCredit = $type === 'credit';
@@ -62,14 +62,11 @@ class SupplierLedgerController extends Controller
                     'address' => $supplier->address,
                 ],
                 'ledger' => $ledger,
+                'pagination' => $this->pagination($transactions),
                 'summary' => [
-                    'total_debit' => $transactions
-                        ->filter(fn($t) => strtolower($t->type) === 'debit')
-                        ->sum('amount'),
+                    'total_debit' => (float) $account->transactions()->whereRaw('LOWER(type) = ?', ['debit'])->sum('amount'),
 
-                    'total_credit' => $transactions
-                        ->filter(fn($t) => strtolower($t->type) === 'credit')
-                        ->sum('amount'),
+                    'total_credit' => (float) $account->transactions()->whereRaw('LOWER(type) = ?', ['credit'])->sum('amount'),
 
                     'closing_balance' => (float) $account->balance,
                 ],
@@ -98,7 +95,7 @@ class SupplierLedgerController extends Controller
     //     }
 
     //     // Map purchases to ledger format
-    //     $ledger = $supplier->purchases?->map(function ($purchase) {
+    //     $ledger = $purchasesPaginator->getCollection()->map(function ($purchase) {
     //         $totalReceived = $purchase->payments?->filter(fn($t) => strtolower($t->type) === 'credit')->sum('amount') ?? 0;
 
     //         return [
@@ -125,7 +122,7 @@ class SupplierLedgerController extends Controller
     //         'balance' => isset($supplier->account->balance) ? (float) $supplier->account->balance : 0,
     //         'ledger' => $ledger,
     //         'summary' => [
-    //             'total_invoices' => $supplier->purchases?->count() ?? 0,
+    //             'total_invoices' => $purchasesPaginator->total(),
     //             'total_received' => $supplier->purchases?->sum(fn($p) => $p->payments?->where('type', 'credit')->sum('amount') ?? 0) ?? 0,
     //             'total_due' => $supplier->purchases?->sum(fn($p) => $p->due_amount ?? 0) ?? 0,
     //         ],
@@ -141,18 +138,7 @@ class SupplierLedgerController extends Controller
 
     public function supplierInvoiceLedger($supplierId)
     {
-        $supplier = Supplier::with([
-            'account.transactions' => function ($query) {
-                // Load all transactions; we'll filter by type in PHP
-                $query->with('payment')->orderBy('created_at')->orderBy('id');
-            },
-            'purchases' => function ($query) {
-                $query->orderBy('id', 'desc');
-            },
-            'purchases.payments',
-            'purchases.products.itemable',
-            'purchases.products.returns',
-        ])->find($supplierId);
+        $supplier = Supplier::with('account')->find($supplierId);
 
         if (!$supplier) {
             return response()->json([
@@ -163,7 +149,21 @@ class SupplierLedgerController extends Controller
             ], 404);
         }
 
-        $ledger = $supplier->purchases?->map(function ($purchase) {
+        $purchasesPaginator = $supplier->purchases()->with([
+            'payments',
+            'products' => fn ($q) => $q->withSum('receivings', 'received_quantity'),
+            'products.itemable' => fn ($morph) => $morph->morphWith($this->itemNameRelations()),
+            'products.returns',
+        ])->orderByDesc('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize());
+        $paymentsQuery = SupplierAccountTransaction::query()
+            ->where('supplier_account_id', $supplier->account?->id)
+            ->whereRaw('LOWER(type) = ?', [SupplierAccountTransaction::TYPE_CREDIT]);
+        $paymentsTotal = (float) (clone $paymentsQuery)->sum('amount');
+        $paymentsCount = (clone $paymentsQuery)->count();
+        $paymentsPaginator = $paymentsQuery->with('payment')->orderBy('created_at')->orderBy('id')
+            ->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize(), ['*'], 'payments_page');
+
+        $ledger = $purchasesPaginator->getCollection()->map(function ($purchase) {
 
             $totalReceived = $purchase->payments
                     ?->where('type', 'debit') // Must use this explicitly to fetch the allocations
@@ -174,7 +174,7 @@ class SupplierLedgerController extends Controller
              ----------------------------- */
             $products = $purchase->products?->map(function (PurchaseItem $item) {
 
-                $returnedQty = (int) $item->totalReturnsQuantity();
+                $returnedQty = (int) $item->returns->sum('quantity');
 
                 // 🔹 Virtual product_id (for backward compatibility only)
                 $productId =
@@ -183,7 +183,7 @@ class SupplierLedgerController extends Controller
                     : ($item->isProduct()
                         ? $item->product?->id
                         : ($item->isCatalogueLot()
-                            ? $item->catalogueLot?->product?->id
+                            ? $item->catalogueLot?->article?->product?->id
                             : null
                         )
                     );
@@ -193,7 +193,7 @@ class SupplierLedgerController extends Controller
                     'product_id' => $productId,
                     'product' => $item->displayName(), // ✅ single source of truth
                     'ordered_quantity' => $item->quantity,
-                    'received_quantity' => (int) $item->totalReceivedQuantity(),
+                    'received_quantity' => (int) ($item->receivings_sum_received_quantity ?? 0),
                     'has_returns' => $returnedQty > 0,
                     'returned_quantity' => $returnedQty,
                 ];
@@ -215,7 +215,7 @@ class SupplierLedgerController extends Controller
                     }
 
                     if ($item->isCatalogueLot()) {
-                        return 'product-' . $item->catalogueLot?->product?->id;
+                        return 'product-' . $item->catalogueLot?->article?->product?->id;
                     }
 
                     return 'unknown';
@@ -231,7 +231,7 @@ class SupplierLedgerController extends Controller
                         : ($first->isProduct()
                             ? $first->product?->id
                             : ($first->isCatalogueLot()
-                                ? $first->catalogueLot?->product?->id
+                                ? $first->catalogueLot?->article?->product?->id
                                 : null
                             )
                         );
@@ -262,10 +262,7 @@ class SupplierLedgerController extends Controller
         }) ?? [];
 
         // ─── Payments: credit-type SupplierAccountTransactions ───────────────
-        $paymentTransactions = $supplier->account
-            ?->transactions
-            ?->filter(fn($t) => strtolower($t->type) === SupplierAccountTransaction::TYPE_CREDIT)
-            ?? collect();
+        $paymentTransactions = $paymentsPaginator->getCollection();
 
         $payments = $paymentTransactions->map(fn($t) => [
             'id'   => $t->id,
@@ -288,12 +285,14 @@ class SupplierLedgerController extends Controller
                 'phone'   => $supplier->phone,
                 'balance' => (float) ($supplier->account?->balance ?? 0),
                 'ledger'  => $ledger,
+                'pagination' => $this->pagination($purchasesPaginator),
+                'payments_pagination' => $this->pagination($paymentsPaginator),
                 'payments' => $payments,
                 'summary' => [
-                    'total_invoices'  => $supplier->purchases?->count() ?? 0,
-                    'total_received'  => $paymentTransactions->sum('amount'),
-                    'total_due'       => $supplier->purchases?->sum('due_amount') ?? 0,
-                    'payments_count'  => $paymentTransactions->count(),
+                    'total_invoices'  => $supplier->purchases()->count(),
+                    'total_received'  => $paymentsTotal,
+                    'total_due'       => (float) $supplier->purchases()->sum('due_amount'),
+                    'payments_count'  => $paymentsCount,
                 ],
             ],
             'errors' => null,

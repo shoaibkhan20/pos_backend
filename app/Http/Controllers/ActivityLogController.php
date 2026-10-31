@@ -43,12 +43,13 @@ class ActivityLogController extends Controller
             ->when($filters['user_id'] ?? null, fn (Builder $query, int $id) => $query->where('user_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
             ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->where('created_at', '<=', Carbon::parse($date)->endOfDay()))
-            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+            ->when(\App\Support\ListingSearch::term() !== '', function (Builder $query): void {
+                $search = \App\Support\ListingSearch::pattern(\App\Support\ListingSearch::term());
                 $query->where(function (Builder $query) use ($search): void {
-                    $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->where('name', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%"));
+                    $query->whereRaw("LOWER(title) LIKE ? ESCAPE '!'", [$search])
+                        ->orWhereRaw("LOWER(description) LIKE ? ESCAPE '!'", [$search])
+                        ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$search])
+                            ->orWhereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$search]));
                 });
             })
             ->latest('id');

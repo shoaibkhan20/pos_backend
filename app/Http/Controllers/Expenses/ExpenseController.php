@@ -16,9 +16,9 @@ class ExpenseController extends Controller
      */
     public function index()
     {
-        $expenses = Expense::with('type:id,name')
-            ->get(['id', 'name', 'expense_type_id', 'description', 'total_amount', 'date', 'status'])
-            ->map(function ($expense) {
+        $paginator = Expense::with('type:id,name')
+            ->orderByDesc('id')->tap(fn ($query) => $this->applySearch($query))->paginate($this->pageSize(), ['id', 'name', 'expense_type_id', 'description', 'total_amount', 'date', 'status']);
+        $expenses = $paginator->getCollection()->map(function ($expense) {
                 return [
                     'id' => $expense->id,
                     'name' => $expense->name,
@@ -34,6 +34,7 @@ class ExpenseController extends Controller
             'success' => true,
             'message' => 'Expenses fetched successfully.',
             'data' => $expenses,
+            'pagination' => $this->pagination($paginator),
             'errors' => null,
         ]);
     }
